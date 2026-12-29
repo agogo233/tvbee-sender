@@ -23,8 +23,8 @@ android {
         applicationId = "app.tvbee.send"
         minSdk = 19
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.2.0"
+        versionCode = 13
+        versionName = "1.2.1"
         val server = (project.findProperty("tvbee.server") as String?) ?: "https://send.tvbee.im"
         val backupServers = (project.findProperty("tvbee.backupServers") as String?) ?: "https://send-api.tvbee.net,https://send.tvbee.net"
         val umengKey = (project.findProperty("tvbee.umengKey") as String?)
