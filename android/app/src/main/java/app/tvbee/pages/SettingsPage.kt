@@ -67,6 +67,7 @@ class SettingsPage(a: MainActivity) : Page(a) {
     private var diagQrKey: String? = null
     private var diagQrBmp: Bitmap? = null
     private var cacheText = "正在计算…"
+    private var rebuildingPanel = false
     private val listener = { if (root.visibility == View.VISIBLE) { refreshSummaries(); if (current == Cat.INSTALL) renderPanel(keepFocus = true) } }
 
     companion object {
@@ -104,7 +105,7 @@ class SettingsPage(a: MainActivity) : Page(a) {
                 { if (c == current) Ui.round(Ui.PLATE, 22) else null },
                 { Ui.round(Ui.INK, 22) },
                 1.03f, 12
-                , onChange = { f -> if (f && current != c) select(c) }))
+                , onChange = { f -> if (f && !rebuildingPanel && current != c) select(c) }))
             row.setOnClickListener { firstIn(list)?.requestFocus() }
             catRows[c] = row; catSubs[c] = sub
             cats.addView(row, lp(-1, -2))
@@ -200,15 +201,20 @@ class SettingsPage(a: MainActivity) : Page(a) {
     // ---------------- right panel ----------------
     private fun renderPanel(keepFocus: Boolean = false) {
         val focusIdx = if (keepFocus) (0 until list.childCount).indexOfFirst { list.getChildAt(it).hasFocus() } else -1
-        list.removeAllViews()
-        when (current) {
-            Cat.INSTALL -> install()
-            Cat.DISPLAY -> display()
-            Cat.STORAGE -> storage()
-            Cat.DEVICE -> device()
-            Cat.ABOUT -> about()
+        rebuildingPanel = true
+        try {
+            list.removeAllViews()
+            when (current) {
+                Cat.INSTALL -> install()
+                Cat.DISPLAY -> display()
+                Cat.STORAGE -> storage()
+                Cat.DEVICE -> device()
+                Cat.ABOUT -> about()
+            }
+            if (focusIdx >= 0) (list.getChildAt(focusIdx.coerceAtMost(list.childCount - 1))?.let { firstIn(it) } ?: firstIn(list))?.requestFocus()
+        } finally {
+            rebuildingPanel = false
         }
-        if (focusIdx >= 0) (list.getChildAt(focusIdx.coerceAtMost(list.childCount - 1))?.let { firstIn(it) } ?: firstIn(list))?.requestFocus()
     }
 
     private fun head(title: String, sub: String) { panelHead.text = title; panelSub.text = sub }
