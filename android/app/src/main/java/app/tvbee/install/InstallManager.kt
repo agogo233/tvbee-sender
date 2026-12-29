@@ -120,7 +120,18 @@ object InstallManager {
     }
 
     fun systemInstallerAllowed(): Boolean = when {
-        Build.VERSION.SDK_INT >= 26 -> TVBeeApp.instance.packageManager.canRequestPackageInstalls()
+        Build.VERSION.SDK_INT >= 26 -> {
+            val ctx = TVBeeApp.instance
+            val allowed = try {
+                ctx.packageManager.canRequestPackageInstalls()
+            } catch (e: SecurityException) {
+                android.util.Log.w("TVBee", "canRequestPackageInstalls threw SecurityException", e)
+                false
+            }
+            // Some Android 8+ TV firmwares (e.g. Dangbei) omit the per-app unknown-sources settings page
+            // and enforce their own TV-wide switch inside the install screen; don't trap the user in PermissionGate.
+            allowed || !InstallerCompat.hasUnknownSourcesPage(ctx)
+        }
         else -> LegacyInstaller.unknownSourcesAllowed(TVBeeApp.instance)
     }
 

@@ -82,4 +82,5 @@ dependencies {
     implementation("com.umeng.umsdk:common:10.0.2")
     implementation("com.umeng.umsdk:asms:1.8.7.2")
     implementation("com.umeng.umsdk:apm:2.1.0")
+    testImplementation("junit:junit:4.13.2")
 }
