@@ -14,11 +14,16 @@ import android.os.Environment
 import android.os.StatFs
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.leanback.widget.BaseGridView
+import androidx.leanback.widget.VerticalGridView
+import androidx.recyclerview.widget.RecyclerView
 import app.tvbee.MainActivity
 import app.tvbee.Overlay
 import app.tvbee.Page
@@ -35,16 +40,15 @@ import app.tvbee.overlays.ResultOverlay
 import app.tvbee.ui.HoneycombLoader
 import app.tvbee.ui.Looks
 import app.tvbee.ui.ProgressBarView
-import app.tvbee.ui.TvScrollView
 import app.tvbee.ui.Ui
 import app.tvbee.ui.W
 import app.tvbee.ui.hbox
-import app.tvbee.ui.hintBar
 import app.tvbee.ui.inverts
 import app.tvbee.ui.label
 import app.tvbee.ui.look
 import app.tvbee.ui.lp
 import app.tvbee.ui.mb
+import app.tvbee.ui.tint
 import app.tvbee.ui.tnum
 import app.tvbee.ui.u
 import app.tvbee.ui.vbox
@@ -59,29 +63,67 @@ class AppsPage(a: MainActivity) : Page(a) {
     data class Apk(val file: File, val label: String, val pkg: String, val version: String, val installed: Boolean, val fromUsb: Boolean, val icon: Drawable)
 
     override val root = FrameLayout(a).apply { clipChildren = false }
-    private val body = a.vbox().apply {
-        clipChildren = false; clipToPadding = false
-        setPadding(u(Ui.MX), u(206), u(Ui.MX), u(132))
-    }
-    private val scroll = TvScrollView(a, topSafePx = 200, bottomSafePx = 116).apply { addView(body) }
     private val count = a.label("", 22, Ui.TER).tnum()
     private val storeText = a.label("", 22, Ui.SUB, W.MED).tnum()
     private val storeBar = ProgressBarView(a, Ui.FILL2, Ui.INK)
-    private val seg = a.hbox(4).apply { background = Ui.round(Ui.FILL, 999); setPadding(u(6), u(6), u(6), u(6)); clipChildren = false }
+    private val seg = a.hbox(6).apply {
+        background = Ui.round(Ui.FILL, 999)
+        setPadding(u(8), u(7), u(8), u(7))
+        clipChildren = false
+        clipToPadding = false
+    }
     private val segButtons = mutableListOf<TextView>()
     private val updBtnText = a.label("", 22, Ui.INK, W.BOLD)
     private val updBtn = a.hbox(12).apply { setPadding(u(26), u(12), u(26), u(12)); addView(updBtnText); look(Looks.primary(999, 1.07f)) }
-    private val grid = a.vbox(30).apply { clipChildren = false; clipToPadding = false }
+
+    private val gridView = VerticalGridView(a).apply {
+        setNumColumns(6)
+        setColumnWidth(u(252))
+        horizontalSpacing = u(28)
+        verticalSpacing = u(30)
+        windowAlignment = BaseGridView.WINDOW_ALIGN_BOTH_EDGE
+        windowAlignmentOffsetPercent = 38f
+        itemAlignmentOffsetPercent = 50f
+        clipChildren = true
+        clipToPadding = false
+        setPadding(u(Ui.MX), u(24), u(Ui.MX), u(140))
+        isVerticalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        itemAnimator = null
+        setItemViewCacheSize(18)
+        recycledViewPool.setMaxRecycledViews(0, 24)
+        recycledViewPool.setMaxRecycledViews(1, 16)
+    }
+
+    private val stateBox = a.vbox(16).apply {
+        setPadding(u(Ui.MX), u(24), u(Ui.MX), 0)
+        visibility = View.GONE
+    }
+
     private var mode = 0 // 0 recent, 1 size, 2 name, 3 local packages
     private var apps: List<Local> = emptyList()
+    private var sortedApps: List<Local> = emptyList()
+    private var localApks: List<Apk> = emptyList()
     private var updates: Map<String, AppInfo> = emptyMap()
-    private var firstTile: View? = null
+    private var renderedKey: String? = null
+    private var stateFirstFocus: View? = null
+
+    private val appAdapter = AppGridAdapter()
+    private val apkAdapter = ApkGridAdapter()
 
     val updateCount: Int get() = updates.size
 
+    companion object {
+        private const val PAYLOAD_UPDATE = "upd"
+    }
+
     init {
-        root.addView(scroll, FrameLayout.LayoutParams(-1, -1))
-        body.addView(FrameLayout(a).apply {
+        // Fixed header below the top nav bar so title & filter pills never collide with the nav bar during scroll.
+        val header = a.vbox().apply {
+            clipChildren = false; clipToPadding = false
+            setPadding(u(Ui.MX), 0, u(Ui.MX), 0)
+        }
+        header.addView(FrameLayout(a).apply {
             addView(a.hbox(18).apply {
                 gravity = Gravity.BOTTOM
                 addView(a.label("我的应用", 52, Ui.INK, W.LIGHT))
@@ -96,20 +138,42 @@ class AppsPage(a: MainActivity) : Page(a) {
         listOf("最近安装", "占用空间", "名称", "U 盘与本地包").forEachIndexed { i, t ->
             val b = a.label(t, 22, Ui.SUB, W.MED).apply {
                 setPadding(u(26), u(10), u(26), u(10)); gravity = Gravity.CENTER
-                look(Looks.card(999, 1.07f, 0) { styleSeg() })
+                look(Looks.card(999, 1.04f, 0) { styleSeg() })
                 setOnClickListener { mode = i; styleSeg(); render() }
             }
             segButtons += b; seg.addView(b)
         }
         updBtn.setOnClickListener { updateAll() }
-        body.addView(FrameLayout(a).apply {
-            clipChildren = false; clipToPadding = false; setPadding(0, u(10), u(10), u(10))
+        header.addView(FrameLayout(a).apply {
+            clipChildren = false; clipToPadding = false; setPadding(u(8), u(10), u(10), u(10))
             addView(seg, FrameLayout.LayoutParams(-2, -2, Gravity.START))
             addView(updBtn, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
-        }, lp(-1, -2).apply { topMargin = u(28) })
-        body.addView(grid, lp(-1, -2).apply { topMargin = u(24) })
+        }, lp(-1, -2).apply { topMargin = u(20) })
 
-        // Always-visible safe-zone frosted porcelain pill hint bar: stays razor-sharp even over bright app icons!
+        val scrollTop = u(346)
+        gridView.adapter = appAdapter
+        val gridClip = FrameLayout(a).apply {
+            clipChildren = true
+            clipToPadding = true
+            if (Build.VERSION.SDK_INT >= 21) {
+                outlineProvider = android.view.ViewOutlineProvider.BOUNDS
+                clipToOutline = true
+            }
+            addView(gridView, FrameLayout.LayoutParams(-1, -1))
+        }
+        root.addView(gridClip, FrameLayout.LayoutParams(-1, -1).apply { topMargin = scrollTop })
+        root.addView(stateBox, FrameLayout.LayoutParams(-1, -2).apply { topMargin = scrollTop })
+
+        // Subtle top fade inside the clipped grid viewport + bottom safe-zone fade.
+        val topFade = FrameLayout(a).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Ui.BG, Ui.alpha(Ui.BG, 0))
+            )
+        }
+        root.addView(topFade, FrameLayout.LayoutParams(-1, u(28), Gravity.TOP).apply { topMargin = scrollTop })
+        root.addView(header, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = u(188) })
+
         val bottomFade = FrameLayout(a).apply {
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
@@ -133,7 +197,78 @@ class AppsPage(a: MainActivity) : Page(a) {
         }
     }
 
-    override fun first(): View? = firstTile ?: segButtons[mode]
+    private fun isInside(v: View?, parent: View): Boolean {
+        var cur: Any? = v
+        while (cur is View) { if (cur === parent) return true; cur = cur.parent }
+        return false
+    }
+
+    override fun first(): View? {
+        if (gridView.visibility == View.VISIBLE && (gridView.adapter?.itemCount ?: 0) > 0) {
+            val pos = gridView.selectedPosition.coerceAtLeast(0)
+            gridView.findViewHolderForAdapterPosition(pos)?.itemView?.let { return it }
+            if (gridView.childCount > 0) return gridView.getChildAt(0)
+        }
+        return stateFirstFocus ?: segButtons[mode]
+    }
+
+    override fun onKey(keyCode: Int, e: KeyEvent): Boolean {
+        val f = a.currentFocus ?: return false
+        val inGrid = isInside(f, gridView)
+        val inHeader = isInside(f, seg) || f === updBtn
+        val cols = if (mode == 3) 4 else 6
+        val total = gridView.adapter?.itemCount ?: 0
+
+        if (inGrid) {
+            val vh = gridView.findContainingViewHolder(f)
+            val pos = vh?.bindingAdapterPosition ?: RecyclerView.NO_POSITION
+            if (pos == RecyclerView.NO_POSITION) return false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    if (pos < cols) {
+                        segButtons[mode].requestFocus()
+                        return true
+                    }
+                    val target = (pos - cols).coerceAtLeast(0)
+                    focusGridPosition(target)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    val rowStart = (pos / cols) * cols
+                    val nextRowStart = rowStart + cols
+                    if (nextRowStart >= total) return true
+                    val target = minOf(pos + cols, total - 1)
+                    focusGridPosition(target)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (pos % cols == 0) return true
+                    focusGridPosition(pos - 1)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (pos % cols == cols - 1 || pos + 1 >= total) return true
+                    focusGridPosition(pos + 1)
+                    return true
+                }
+            }
+        } else if (inHeader && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (gridView.visibility == View.VISIBLE && total > 0) {
+                val target = gridView.selectedPosition.coerceIn(0, total - 1)
+                focusGridPosition(target)
+                return true
+            }
+            stateFirstFocus?.let { it.requestFocus(); return true }
+        }
+        return false
+    }
+
+    private fun focusGridPosition(pos: Int) {
+        gridView.setSelectedPositionSmooth(pos)
+        gridView.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
+            ?: gridView.post { gridView.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus() }
+    }
+
     override fun onShow() { load() }
 
     fun onUsbChanged() {
@@ -152,9 +287,11 @@ class AppsPage(a: MainActivity) : Page(a) {
         storeText.text = (if (low) "空间紧张 · " else "") + "可用 ${mb(avail)} / 共 ${mb(total)}"
 
         Async.run({ installed() }) { r ->
-            apps = r.getOrDefault(emptyList())
+            val next = r.getOrDefault(emptyList())
+            val changed = next != apps
+            apps = next
             count.text = "${apps.size} 个 · 长按 OK 管理"
-            render()
+            if (changed || renderedKey == null) render()
             checkUpdates()
         }
     }
@@ -182,40 +319,63 @@ class AppsPage(a: MainActivity) : Page(a) {
             r.onSuccess { j ->
                 updates = j.optJSONArray("updates").apps().associateBy { it.pkg }
                 a.refreshBadges()
-                render()
+                refreshUpdateBadgesInPlace()
             }
         }
     }
 
-    private fun render() {
-        val focusedIndex = a.currentFocus?.let { f -> tiles().indexOf(f) } ?: -1
-        renderGrid()
-        if (focusedIndex >= 0) (tiles().getOrNull(focusedIndex) ?: tiles().lastOrNull() ?: segButtons[mode]).requestFocus()
+    /** Updates "可更新" badges & top button in-place via RecyclerView payload without interrupting scroll. */
+    private fun refreshUpdateBadgesInPlace() {
+        updBtn.visibility = if (updates.isNotEmpty() && mode != 3) View.VISIBLE else View.GONE
+        updBtnText.text = "↻ 全部更新（${updates.size}）"
+        if (mode == 3) return
+        sortedApps.forEachIndexed { idx, l ->
+            appAdapter.notifyItemChanged(idx, PAYLOAD_UPDATE)
+        }
     }
 
-    private fun tiles(): List<View> = (0 until grid.childCount).flatMap { r ->
-        (grid.getChildAt(r) as? LinearLayout)?.let { row -> (0 until row.childCount).map { row.getChildAt(it) } } ?: emptyList()
+    private fun subtitleFor(l: Local): String = when (mode) {
+        1 -> mb(l.size)
+        2 -> if (l.version.isNotEmpty()) "v${l.version}" else ""
+        else -> relativeDay(l.installedAt)
+    }
+
+    private fun render() {
+        val wasInGrid = isInside(a.currentFocus, gridView)
+        val prevPos = if (wasInGrid) gridView.selectedPosition.coerceAtLeast(0) else -1
+        renderGrid()
+        if (wasInGrid && gridView.visibility == View.VISIBLE && (gridView.adapter?.itemCount ?: 0) > 0) {
+            val target = prevPos.coerceIn(0, (gridView.adapter?.itemCount ?: 1) - 1)
+            gridView.post { focusGridPosition(target) }
+        }
     }
 
     private fun renderGrid() {
-        grid.removeAllViews(); firstTile = null
         updBtn.visibility = if (updates.isNotEmpty() && mode != 3) View.VISIBLE else View.GONE
         updBtnText.text = "↻ 全部更新（${updates.size}）"
-        if (mode == 3) { renderLocal(); return }
-        val sorted = when (mode) {
+        if (mode == 3) { renderedKey = "local"; renderLocal(); return }
+        sortedApps = when (mode) {
             1 -> apps.sortedByDescending { it.size }
             2 -> apps.sortedBy { it.label }
             else -> apps.sortedByDescending { it.installedAt }
         }
-        if (sorted.isEmpty()) {
-            grid.addView(a.label("还没有通过电视安装第三方应用。去「口令」或「装机必备」试试吧", 25, Ui.SUB))
+        renderedKey = "$mode:${sortedApps.size}"
+        if (sortedApps.isEmpty()) {
+            gridView.visibility = View.GONE
+            stateBox.visibility = View.VISIBLE
+            stateBox.removeAllViews(); stateFirstFocus = null
+            stateBox.addView(a.label("还没有通过电视安装第三方应用。去「口令」或「装机必备」试试吧", 25, Ui.SUB))
             return
         }
-        sorted.chunked(6).forEach { chunk ->
-            val row = a.hbox(28).apply { clipChildren = false; clipToPadding = false }
-            chunk.forEach { l -> row.addView(tile(l), lp(u(252), u(228))) }
-            grid.addView(row)
+        stateBox.visibility = View.GONE
+        stateFirstFocus = null
+        gridView.visibility = View.VISIBLE
+        if (gridView.adapter !== appAdapter) {
+            gridView.setNumColumns(6)
+            gridView.setColumnWidth(u(252))
+            gridView.adapter = appAdapter
         }
+        appAdapter.notifyDataSetChanged()
     }
 
     private fun relativeDay(ts: Long): String {
@@ -228,38 +388,80 @@ class AppsPage(a: MainActivity) : Page(a) {
         }
     }
 
-    private fun tile(l: Local): View {
-        val iv = ImageView(a).apply { setImageDrawable(Icons.ofPackage(l.pkg, l.label)); scaleType = ImageView.ScaleType.FIT_CENTER }
-        val subText = when (mode) {
-            1 -> mb(l.size)
-            2 -> if (l.version.isNotEmpty()) "v${l.version}" else ""
-            else -> relativeDay(l.installedAt)
-        }
-        val menuHint = a.label("≡", 20, Ui.TER, W.BOLD).apply {
-            gravity = Gravity.CENTER
-            background = Ui.round(Ui.FILL, 999)
-            alpha = 0f
-        }
-        val hasUpd = updates.containsKey(l.pkg)
-        val t = FrameLayout(a).apply {
-            clipChildren = false
-            addView(a.vbox(12, Gravity.CENTER_HORIZONTAL).apply {
+    private inner class AppVH(
+        rootView: FrameLayout,
+        val iv: ImageView,
+        val title: TextView,
+        val sub: TextView,
+        val dot: View,
+        val menuHint: TextView,
+    ) : RecyclerView.ViewHolder(rootView) {
+        var bound: Local? = null
+    }
+
+    private inner class AppGridAdapter : RecyclerView.Adapter<AppVH>() {
+        override fun getItemViewType(position: Int): Int = 0
+        override fun getItemCount(): Int = sortedApps.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AppVH {
+            val iv = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+            val title = a.label("", 23, Ui.INK, W.MED).apply { gravity = Gravity.CENTER }
+            val sub = a.label("", 19, Ui.TER, W.REG).tnum().apply { gravity = Gravity.CENTER }
+            val dot = View(a).apply { background = Ui.oval(Ui.BEE); visibility = View.GONE }
+            val menuHint = a.label("≡", 20, Ui.TER, W.BOLD).apply {
                 gravity = Gravity.CENTER
-                addView(iv, lp(u(96), u(96)))
-                addView(a.label(l.label, 23, Ui.INK, W.MED).apply { gravity = Gravity.CENTER }, lp(u(220), -2))
-                addView(a.label(if (hasUpd) "可更新" else subText, 19, if (hasUpd) Ui.BEE_DEEP else Ui.TER, if (hasUpd) W.BOLD else W.REG).tnum().apply { gravity = Gravity.CENTER })
-            }, FrameLayout.LayoutParams(-1, -1))
-            if (hasUpd) {
-                addView(View(a).apply { background = Ui.oval(Ui.BEE) }, FrameLayout.LayoutParams(u(14), u(14), Gravity.START or Gravity.TOP).apply { topMargin = u(18); leftMargin = u(18) })
+                background = Ui.round(Ui.FILL, 999)
+                alpha = 0f
             }
-            addView(menuHint, FrameLayout.LayoutParams(u(34), u(34), Gravity.END or Gravity.TOP).apply { topMargin = u(14); rightMargin = u(14) })
-            look(Looks.card(30, 1.05f) { f -> menuHint.alpha = if (f) 1f else 0f })
-            setOnClickListener { ResultOverlay.launch(a, l.pkg, l.label) }
-            setOnLongClickListener { menu(l); true }
-            setTag(R.id.tag_menu, { menu(l) } as () -> Unit)
+            val t = FrameLayout(a).apply {
+                layoutParams = ViewGroup.LayoutParams(u(252), u(228))
+                clipChildren = false
+                addView(a.vbox(12, Gravity.CENTER_HORIZONTAL).apply {
+                    gravity = Gravity.CENTER
+                    addView(iv, lp(u(96), u(96)))
+                    addView(title, lp(u(220), -2))
+                    addView(sub)
+                }, FrameLayout.LayoutParams(-1, -1))
+                addView(dot, FrameLayout.LayoutParams(u(14), u(14), Gravity.START or Gravity.TOP).apply { topMargin = u(18); leftMargin = u(18) })
+                addView(menuHint, FrameLayout.LayoutParams(u(34), u(34), Gravity.END or Gravity.TOP).apply { topMargin = u(14); rightMargin = u(14) })
+                look(Looks.card(30, 1.05f) { f -> menuHint.alpha = if (f) 1f else 0f })
+            }
+            val vh = AppVH(t, iv, title, sub, dot, menuHint)
+            t.setOnClickListener { vh.bound?.let { l -> ResultOverlay.launch(a, l.pkg, l.label) } }
+            t.setOnLongClickListener { vh.bound?.let { l -> menu(l) }; true }
+            val openMenu: () -> Unit = { vh.bound?.let { l -> menu(l) } }
+            t.setTag(R.id.tag_menu, openMenu)
+            return vh
         }
-        if (firstTile == null) firstTile = t
-        return t
+
+        override fun onBindViewHolder(holder: AppVH, position: Int) {
+            val l = sortedApps[position]
+            holder.bound = l
+            holder.title.text = l.label
+            bindBadge(holder, l)
+            holder.iv.tag = l.pkg
+            Icons.loadPackage(l.pkg, l.label, u(112)) { d ->
+                if (holder.iv.tag == l.pkg) holder.iv.setImageDrawable(d)
+            }
+        }
+
+        override fun onBindViewHolder(holder: AppVH, position: Int, payloads: MutableList<Any>) {
+            if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_UPDATE }) {
+                val l = sortedApps[position]
+                holder.bound = l
+                bindBadge(holder, l)
+                return
+            }
+            onBindViewHolder(holder, position)
+        }
+
+        private fun bindBadge(holder: AppVH, l: Local) {
+            val hasUpd = updates.containsKey(l.pkg)
+            holder.dot.visibility = if (hasUpd) View.VISIBLE else View.GONE
+            holder.sub.text = if (hasUpd) "可更新" else subtitleFor(l)
+            holder.sub.tint(if (hasUpd) Ui.BEE_DEEP else Ui.TER)
+            holder.sub.typeface = if (hasUpd) Ui.bold else Ui.regular
+        }
     }
 
     private fun menu(l: Local) { a.open(AppMenu(a, l, updates[l.pkg]) { load() }) }
@@ -289,45 +491,46 @@ class AppsPage(a: MainActivity) : Page(a) {
     }
 
     private fun renderLocal() {
+        gridView.visibility = View.GONE
+        stateBox.visibility = View.VISIBLE
+        stateBox.removeAllViews(); stateFirstFocus = null
         if (!hasStorageAccess()) {
-            grid.addView(a.vbox(16).apply {
-                setPadding(0, u(16), 0, 0)
-                addView(a.label("读取 U 盘和下载目录需要文件访问权限", 28, Ui.INK, W.MED))
-                addView(a.label(if (Build.VERSION.SDK_INT >= 30) "Android 11 及以上系统需要在系统设置中允许 TVBee 管理所有文件" else "授权后即可自动发现 U 盘根目录与 TVBee 文件夹里的 .apk 安装包", 22, Ui.SUB))
-                val allowBtn = a.label("前往授权", 23, Ui.INK, W.BOLD).apply {
-                    setPadding(u(32), u(16), u(32), u(16))
-                    look(Looks.primary(999, 1.07f))
-                    setOnClickListener { requestStorageAccess() }
-                }
-                firstTile = allowBtn
-                addView(allowBtn, lp().apply { topMargin = u(10) })
-            })
+            stateBox.addView(a.label("读取 U 盘和下载目录需要文件访问权限", 28, Ui.INK, W.MED))
+            stateBox.addView(a.label(if (Build.VERSION.SDK_INT >= 30) "Android 11 及以上系统需要在系统设置中允许 TVBee 管理所有文件" else "授权后即可自动发现 U 盘根目录与 TVBee 文件夹里的 .apk 安装包", 22, Ui.SUB))
+            val allowBtn = a.label("前往授权", 23, Ui.INK, W.BOLD).apply {
+                setPadding(u(32), u(16), u(32), u(16))
+                look(Looks.primary(999, 1.07f))
+                setOnClickListener { requestStorageAccess() }
+            }
+            stateFirstFocus = allowBtn
+            stateBox.addView(allowBtn, lp().apply { topMargin = u(10) })
             return
         }
-        grid.addView(a.hbox(18).apply {
-            setPadding(0, u(20), 0, 0)
+        stateBox.addView(a.hbox(18).apply {
+            setPadding(0, u(4), 0, 0)
             addView(HoneycombLoader(a))
             addView(a.label("正在扫描 U 盘和本机下载目录…", 24, Ui.SUB))
         })
         Async.run({ scan() }) { r ->
             if (mode != 3) return@run
-            grid.removeAllViews(); firstTile = null
             val list = r.getOrDefault(emptyList())
             a.usbApkCount = list.count { it.fromUsb }
             a.refreshBadges()
             if (list.isEmpty()) {
-                grid.addView(a.vbox(10).apply {
-                    setPadding(0, u(16), 0, 0)
-                    addView(a.label("没有找到 .apk 安装包", 28, Ui.INK, W.MED))
-                    addView(a.label("插入 U 盘后会自动检测。请把 .apk 放在 U 盘根目录、TVBee 或 Download 文件夹中", 23, Ui.SUB).apply { maxLines = 2 })
-                })
+                stateBox.removeAllViews(); stateFirstFocus = null
+                stateBox.addView(a.label("没有找到 .apk 安装包", 28, Ui.INK, W.MED))
+                stateBox.addView(a.label("插入 U 盘后会自动检测。请把 .apk 放在 U 盘根目录、TVBee 或 Download 文件夹中", 23, Ui.SUB).apply { maxLines = 2 })
                 return@run
             }
-            list.chunked(4).forEach { chunk ->
-                val row = a.hbox(28).apply { clipChildren = false; clipToPadding = false }
-                chunk.forEach { apk -> row.addView(apkCard(apk), lp(u(390), u(204))) }
-                grid.addView(row)
+            localApks = list
+            stateBox.visibility = View.GONE
+            gridView.visibility = View.VISIBLE
+            if (gridView.adapter !== apkAdapter) {
+                gridView.setNumColumns(4)
+                gridView.setColumnWidth(u(390))
+                gridView.adapter = apkAdapter
             }
+            apkAdapter.notifyDataSetChanged()
         }
     }
 
@@ -356,30 +559,61 @@ class AppsPage(a: MainActivity) : Page(a) {
         return found.distinctBy { it.file.canonicalPath }.sortedByDescending { it.fromUsb }
     }
 
-    private fun apkCard(apk: Apk): View {
-        val iv = ImageView(a).apply { setImageDrawable(apk.icon); scaleType = ImageView.ScaleType.FIT_CENTER }
-        val badge = a.label(if (apk.fromUsb) "U 盘" else "本机", 17, if (apk.fromUsb) Ui.INK else Ui.SUB, W.BOLD).apply {
-            background = Ui.round(if (apk.fromUsb) Ui.BEE_TINT else Ui.FILL, 999)
-            setPadding(u(12), u(3), u(12), u(3))
-        }
-        val c = a.hbox(18).apply {
-            setPadding(u(24), u(22), u(24), u(22))
-            addView(iv, lp(u(86), u(86)))
-            addView(a.vbox(7).apply {
-                addView(a.hbox(10).apply { addView(badge); if (apk.installed) addView(a.label("可覆盖更新", 17, Ui.GREEN, W.MED)) })
-                addView(a.label(apk.label, 25, Ui.INK, W.MED))
-                addView(a.label("${apk.version.ifEmpty { "本地包" }} · ${mb(apk.file.length())}", 19, Ui.TER).tnum())
-            }, lp(0, -2, 1f))
-            look(Looks.card(28, 1.055f))
-            setOnClickListener {
-                a.install(listOf(Task(null, apk.file, apk.label, (if (apk.fromUsb) "U 盘 · " else "本机 · ") + (apk.file.parentFile?.name ?: ""))))
+    private inner class ApkVH(
+        rootView: LinearLayout,
+        val iv: ImageView,
+        val badge: TextView,
+        val installedTag: TextView,
+        val title: TextView,
+        val sub: TextView,
+    ) : RecyclerView.ViewHolder(rootView) {
+        var bound: Apk? = null
+    }
+
+    private inner class ApkGridAdapter : RecyclerView.Adapter<ApkVH>() {
+        override fun getItemViewType(position: Int): Int = 1
+        override fun getItemCount(): Int = localApks.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ApkVH {
+            val iv = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+            val badge = a.label("", 17, Ui.SUB, W.BOLD).apply { setPadding(u(12), u(3), u(12), u(3)) }
+            val installedTag = a.label("可覆盖更新", 17, Ui.GREEN, W.MED)
+            val title = a.label("", 25, Ui.INK, W.MED)
+            val sub = a.label("", 19, Ui.TER).tnum()
+            val c = a.hbox(18).apply {
+                layoutParams = ViewGroup.LayoutParams(u(390), u(204))
+                setPadding(u(24), u(22), u(24), u(22))
+                addView(iv, lp(u(86), u(86)))
+                addView(a.vbox(7).apply {
+                    addView(a.hbox(10).apply { addView(badge); addView(installedTag) })
+                    addView(title)
+                    addView(sub)
+                }, lp(0, -2, 1f))
+                look(Looks.card(28, 1.055f))
             }
-            val openDel = { a.open(LocalApkMenu(a, apk) { renderLocal() }) }
-            setOnLongClickListener { openDel(); true }
-            setTag(R.id.tag_menu, openDel)
+            val vh = ApkVH(c, iv, badge, installedTag, title, sub)
+            c.setOnClickListener {
+                vh.bound?.let { apk ->
+                    a.install(listOf(Task(null, apk.file, apk.label, (if (apk.fromUsb) "U 盘 · " else "本机 · ") + (apk.file.parentFile?.name ?: ""))))
+                }
+            }
+            val openDel = { vh.bound?.let { apk -> a.open(LocalApkMenu(a, apk) { renderLocal() }) }; Unit }
+            c.setOnLongClickListener { openDel(); true }
+            c.setTag(R.id.tag_menu, openDel)
+            return vh
         }
-        if (firstTile == null) firstTile = c
-        return c
+
+        override fun onBindViewHolder(holder: ApkVH, position: Int) {
+            val apk = localApks[position]
+            holder.bound = apk
+            holder.iv.setImageDrawable(apk.icon)
+            holder.badge.text = if (apk.fromUsb) "U 盘" else "本机"
+            holder.badge.tint(if (apk.fromUsb) Ui.INK else Ui.SUB)
+            holder.badge.background = Ui.round(if (apk.fromUsb) Ui.BEE_TINT else Ui.FILL, 999)
+            holder.installedTag.visibility = if (apk.installed) View.VISIBLE else View.GONE
+            holder.title.text = apk.label
+            holder.sub.text = "${apk.version.ifEmpty { "本地包" }} · ${mb(apk.file.length())}"
+        }
     }
 }
 

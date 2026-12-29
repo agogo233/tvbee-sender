@@ -355,14 +355,36 @@ class TabActiveDrawable : Drawable() {
 }
 
 /**
- * Vertical TV ScrollView that keeps focused children clear of the top floating navigation bar,
- * enables viewport culling for off-screen rows, and uses a retargetable smooth animator so rapid
- * D-pad presses glide smoothly instead of stalling on Android's 250ms ANIMATED_SCROLL_GAP.
+ * Vertical TV ScrollView that keeps focused children clear of the top floating navigation bar
+ * and uses frame-rate-independent exponential damping via postOnAnimation so rapid D-pad presses
+ * glide continuously without start-stop pulsing, while yielding immediately to touch/mouse scroll.
  */
 class TvScrollView(ctx: Context, private val topSafePx: Int = 200, private val bottomSafePx: Int = 100) : ScrollView(ctx) {
-    private var scrollAnim: ValueAnimator? = null
     private var targetY = 0
+    private var currentY = 0f
+    private var gliding = false
+    private var lastFrameMs = 0L
     private val tmpRect = Rect()
+
+    private val frameTick = object : Runnable {
+        override fun run() {
+            if (!gliding) return
+            val now = android.os.SystemClock.uptimeMillis()
+            val dt = ((now - lastFrameMs).coerceIn(1L, 50L)) / 1000f
+            lastFrameMs = now
+            val diff = targetY - currentY
+            if (kotlin.math.abs(diff) <= 0.6f) {
+                gliding = false
+                currentY = targetY.toFloat()
+                scrollTo(scrollX, targetY)
+                return
+            }
+            val factor = 1f - kotlin.math.exp(-15f * dt)
+            currentY += diff * factor
+            scrollTo(scrollX, Math.round(currentY))
+            postOnAnimation(this)
+        }
+    }
 
     init {
         isVerticalScrollBarEnabled = false
@@ -371,20 +393,23 @@ class TvScrollView(ctx: Context, private val topSafePx: Int = 200, private val b
         overScrollMode = OVER_SCROLL_NEVER
     }
 
+    private fun stopGlide() {
+        if (!gliding) return
+        gliding = false
+        removeCallbacks(frameTick)
+    }
+
     fun glideTo(y: Int) {
         val maxY = if (childCount > 0) (getChildAt(0).height - height).coerceAtLeast(0) else 0
         val clamped = y.coerceIn(0, maxY)
-        if (clamped == scrollY && scrollAnim?.isRunning != true) return
-        if (scrollAnim?.isRunning == true && clamped == targetY) return
+        if (!gliding && clamped == scrollY) return
+        if (gliding && clamped == targetY) return
         targetY = clamped
-        scrollAnim?.cancel()
-        val dist = kotlin.math.abs(clamped - scrollY)
-        val dur = (130L + (dist / 12L)).coerceIn(135L, 210L)
-        scrollAnim = ValueAnimator.ofInt(scrollY, clamped).apply {
-            duration = dur
-            interpolator = focusEase
-            addUpdateListener { scrollTo(scrollX, it.animatedValue as Int) }
-            start()
+        if (!gliding) {
+            currentY = scrollY.toFloat()
+            lastFrameMs = android.os.SystemClock.uptimeMillis()
+            gliding = true
+            postOnAnimation(frameTick)
         }
     }
 
@@ -411,11 +436,11 @@ class TvScrollView(ctx: Context, private val topSafePx: Int = 200, private val b
     override fun requestChildRectangleOnScreen(child: View, rectangle: Rect, immediate: Boolean): Boolean {
         tmpRect.set(rectangle)
         tmpRect.offset(child.left - child.scrollX, child.top - child.scrollY)
-        val base = if (!immediate && scrollAnim?.isRunning == true) targetY else scrollY
+        val base = if (!immediate && gliding) targetY else scrollY
         val delta = deltaFor(tmpRect, base)
         if (delta == 0) return false
         if (immediate) {
-            scrollAnim?.cancel()
+            stopGlide()
             scrollBy(0, delta)
         } else {
             glideTo(base + delta)
@@ -423,20 +448,51 @@ class TvScrollView(ctx: Context, private val topSafePx: Int = 200, private val b
         return true
     }
 
+    override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+        stopGlide()
+        return super.onTouchEvent(ev)
+    }
+
+    override fun onGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        stopGlide()
+        return super.onGenericMotionEvent(event)
+    }
+
     override fun onDetachedFromWindow() {
-        scrollAnim?.cancel()
-        scrollAnim = null
+        stopGlide()
         super.onDetachedFromWindow()
     }
 
     override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect): Int = deltaFor(rect, scrollY)
 }
 
-/** Horizontal TV ScrollView with retargetable smooth glide and generous edge margins. */
+/** Horizontal TV ScrollView with frame-rate-independent smooth glide and generous edge margins. */
 class TvHorizontalScrollView(ctx: Context, private val edgePx: Int = 136) : HorizontalScrollView(ctx) {
-    private var scrollAnim: ValueAnimator? = null
     private var targetX = 0
+    private var currentX = 0f
+    private var gliding = false
+    private var lastFrameMs = 0L
     private val tmpRect = Rect()
+
+    private val frameTick = object : Runnable {
+        override fun run() {
+            if (!gliding) return
+            val now = android.os.SystemClock.uptimeMillis()
+            val dt = ((now - lastFrameMs).coerceIn(1L, 50L)) / 1000f
+            lastFrameMs = now
+            val diff = targetX - currentX
+            if (kotlin.math.abs(diff) <= 0.6f) {
+                gliding = false
+                currentX = targetX.toFloat()
+                scrollTo(targetX, scrollY)
+                return
+            }
+            val factor = 1f - kotlin.math.exp(-16f * dt)
+            currentX += diff * factor
+            scrollTo(Math.round(currentX), scrollY)
+            postOnAnimation(this)
+        }
+    }
 
     init {
         isHorizontalScrollBarEnabled = false
@@ -445,20 +501,23 @@ class TvHorizontalScrollView(ctx: Context, private val edgePx: Int = 136) : Hori
         overScrollMode = OVER_SCROLL_NEVER
     }
 
+    private fun stopGlide() {
+        if (!gliding) return
+        gliding = false
+        removeCallbacks(frameTick)
+    }
+
     fun glideTo(x: Int) {
         val maxX = if (childCount > 0) (getChildAt(0).width - width).coerceAtLeast(0) else 0
         val clamped = x.coerceIn(0, maxX)
-        if (clamped == scrollX && scrollAnim?.isRunning != true) return
-        if (scrollAnim?.isRunning == true && clamped == targetX) return
+        if (!gliding && clamped == scrollX) return
+        if (gliding && clamped == targetX) return
         targetX = clamped
-        scrollAnim?.cancel()
-        val dist = kotlin.math.abs(clamped - scrollX)
-        val dur = (120L + (dist / 14L)).coerceIn(125L, 195L)
-        scrollAnim = ValueAnimator.ofInt(scrollX, clamped).apply {
-            duration = dur
-            interpolator = focusEase
-            addUpdateListener { scrollTo(it.animatedValue as Int, scrollY) }
-            start()
+        if (!gliding) {
+            currentX = scrollX.toFloat()
+            lastFrameMs = android.os.SystemClock.uptimeMillis()
+            gliding = true
+            postOnAnimation(frameTick)
         }
     }
 
@@ -483,11 +542,11 @@ class TvHorizontalScrollView(ctx: Context, private val edgePx: Int = 136) : Hori
     override fun requestChildRectangleOnScreen(child: View, rectangle: Rect, immediate: Boolean): Boolean {
         tmpRect.set(rectangle)
         tmpRect.offset(child.left - child.scrollX, child.top - child.scrollY)
-        val base = if (!immediate && scrollAnim?.isRunning == true) targetX else scrollX
+        val base = if (!immediate && gliding) targetX else scrollX
         val delta = deltaFor(tmpRect, base)
         if (delta == 0) return false
         if (immediate) {
-            scrollAnim?.cancel()
+            stopGlide()
             scrollBy(delta, 0)
         } else {
             glideTo(base + delta)
@@ -495,9 +554,18 @@ class TvHorizontalScrollView(ctx: Context, private val edgePx: Int = 136) : Hori
         return true
     }
 
+    override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+        stopGlide()
+        return super.onTouchEvent(ev)
+    }
+
+    override fun onGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        stopGlide()
+        return super.onGenericMotionEvent(event)
+    }
+
     override fun onDetachedFromWindow() {
-        scrollAnim?.cancel()
-        scrollAnim = null
+        stopGlide()
         super.onDetachedFromWindow()
     }
 

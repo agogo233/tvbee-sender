@@ -444,6 +444,53 @@ object Icons {
         cache.put("pkg:$pkg", d); d
     }
 
+    /**
+     * Loads and rasterizes an installed app's icon off the main thread into a bounded BitmapDrawable
+     * so scrolling large grids never decodes icons on the UI thread or re-rasterizes huge vector/adaptive drawables.
+     */
+    fun loadPackage(pkg: String, label: String, maxSizePx: Int, into: (Drawable) -> Unit) {
+        val key = "pkg:$pkg"
+        cache.get(key)?.let { into(it); return }
+        into(Monogram(label))
+        var shouldStart = false
+        synchronized(inflight) {
+            val list = inflight[key]
+            if (list != null) {
+                list += into
+            } else {
+                inflight[key] = mutableListOf(into)
+                shouldStart = true
+            }
+        }
+        if (!shouldStart) return
+        val sz = maxSizePx.coerceIn(64, 192)
+        Async.run({
+            val raw = runCatching { TVBeeApp.instance.packageManager.getApplicationIcon(pkg) }.getOrNull()
+                ?: return@run null
+            rasterizeDrawable(raw, sz)
+        }) { r ->
+            val callbacks = synchronized(inflight) { inflight.remove(key) } ?: return@run
+            val d = r.getOrNull() ?: Monogram(label)
+            cache.put(key, d)
+            callbacks.forEach { it(d) }
+        }
+    }
+
+    private fun rasterizeDrawable(raw: Drawable, maxSizePx: Int): Drawable {
+        if (raw is BitmapDrawable && raw.bitmap != null &&
+            raw.bitmap.width in 1..maxSizePx && raw.bitmap.height in 1..maxSizePx
+        ) {
+            return raw
+        }
+        return runCatching {
+            val bmp = android.graphics.Bitmap.createBitmap(maxSizePx, maxSizePx, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            raw.setBounds(0, 0, maxSizePx, maxSizePx)
+            raw.draw(canvas)
+            BitmapDrawable(TVBeeApp.instance.resources, bmp)
+        }.getOrDefault(raw)
+    }
+
     /** Safe to call from a background worker thread (e.g. USB scan). */
     fun ofApkFile(file: File, label: String): Drawable {
         val key = "apk:${file.absolutePath}:${file.lastModified()}"

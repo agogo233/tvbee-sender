@@ -78,6 +78,8 @@ android {
 }
 
 dependencies {
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.leanback:leanback:1.0.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.umeng.umsdk:common:10.0.2")
     implementation("com.umeng.umsdk:asms:1.8.7.2")
