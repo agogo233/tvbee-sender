@@ -85,6 +85,14 @@ object Prefs {
     var autoDelete: Boolean
         get() = sp.getBoolean("autoDelete", true)
         set(v) = sp.edit().putBoolean("autoDelete", v).apply()
+    /** 0 = auto (detect Skyworth/Coocaa or runtime SecurityException), 1 = always ACTION_VIEW compat, 2 = standard PackageInstaller first. */
+    var compatInstallerMode: Int
+        get() = sp.getInt("compatInstallerMode", 0).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("compatInstallerMode", v.coerceIn(0, 2)).apply()
+    /** Remembers that PackageInstaller was blocked by vendor ROM policy so subsequent installs use ACTION_VIEW directly. */
+    var compatAutoDetected: Boolean
+        get() = sp.getBoolean("compatAutoDetected", false)
+        set(v) = sp.edit().putBoolean("compatAutoDetected", v).apply()
     var soundEnabled: Boolean
         get() = sp.getBoolean("sound", true)
         set(v) = sp.edit().putBoolean("sound", v).apply()

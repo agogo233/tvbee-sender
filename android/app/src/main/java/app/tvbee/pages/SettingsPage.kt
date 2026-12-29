@@ -22,6 +22,7 @@ import app.tvbee.MainActivity
 import app.tvbee.Overlay
 import app.tvbee.Page
 import app.tvbee.install.InstallManager
+import app.tvbee.install.InstallerCompat
 import app.tvbee.net.Async
 import app.tvbee.net.Prefs
 import app.tvbee.overlays.UpdateOverlay
@@ -281,6 +282,13 @@ class SettingsPage(a: MainActivity) : Page(a) {
         ) {
             if (Build.VERSION.SDK_INT >= 26) runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) }
             else runCatching { a.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }.onFailure { a.toast("请在 设置 › 安全 里打开「未知来源」") }
+        }
+        if (Build.VERSION.SDK_INT >= 21) {
+            row("系统安装兼容模式", InstallerCompat.modeDescription(), value(InstallerCompat.modeLabel(), if (InstallerCompat.shouldUseLegacyInstaller()) Ui.BEE_DEEP else Ui.SUB)) {
+                Prefs.compatInstallerMode = (Prefs.compatInstallerMode + 1) % 3
+                a.toast("系统安装模式已切换为：${InstallerCompat.modeLabel()}")
+                renderPanel(keepFocus = true)
+            }
         }
     }
 

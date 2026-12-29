@@ -268,18 +268,28 @@ object InstallManager {
             adbError = "本机 ADB 未开启"
         }
 
+        val useCompat = InstallerCompat.shouldUseLegacyInstaller()
         t.channel = Channel.SYSTEM
-        t.notice = "$adbError，已自动切换到系统安装器，请在弹出的系统窗口里确认安装"
+        t.notice = if (useCompat && Build.VERSION.SDK_INT >= 21) {
+            "$adbError，已启用兼容模式调用系统安装界面，请在弹出的系统窗口里确认安装"
+        } else {
+            "$adbError，已自动切换到系统安装器，请在弹出的系统窗口里确认安装"
+        }
         notifyChanged()
         if (!systemInstallerAllowed()) return fail(t,
             if (Build.VERSION.SDK_INT >= 26) "系统没有允许 TVBee助手 安装应用。到 设置 › 安装未知应用 › TVBee助手 打开后重试"
             else "系统禁止安装「未知来源」的应用。到 设置 › 安全 › 未知来源 打开后重试", "E-UNKNOWN-SOURCES")
         try {
-            if (Build.VERSION.SDK_INT >= 21) {
+            if (!useCompat) {
                 try {
                     SystemInstaller.install(ctx, file, archive.packageName) { notifyChanged() }
                 } catch (e: SystemInstallerException) {
                     if (e.retryWithLegacy) {
+                        if (e.isVendorBlocked) {
+                            InstallerCompat.markVendorBlocked()
+                            t.notice = "系统拦截了直接安装，已自动切换为系统安装界面，请在弹窗里确认安装"
+                            notifyChanged()
+                        }
                         android.util.Log.w("TVBee", "PackageInstaller failed (${e.message}), falling back to ACTION_VIEW")
                         LegacyInstaller.install(ctx, file, archive.packageName, Pm.versionOf(archive))
                     } else throw e

@@ -8,6 +8,7 @@ import app.tvbee.MainActivity
 import app.tvbee.TVBeeApp
 import app.tvbee.install.AdbClient
 import app.tvbee.install.InstallManager
+import app.tvbee.install.InstallerCompat
 import app.tvbee.install.LegacyInstaller
 import app.tvbee.install.SystemInstaller
 import app.tvbee.install.SystemInstallerException
@@ -241,11 +242,15 @@ class SelfUpdateSession(
         }
         emit(UpdateProgress(UpdateStage.INSTALLING_SYSTEM, 0.96f, file.length(), file.length(), 0.0, "请在弹出的系统安装界面确认更新…"))
         try {
-            if (Build.VERSION.SDK_INT >= 21) {
+            if (!InstallerCompat.shouldUseLegacyInstaller()) {
                 try {
                     SystemInstaller.install(ctx, file, archive.packageName) {}
                 } catch (e: SystemInstallerException) {
                     if (e.retryWithLegacy) {
+                        if (e.isVendorBlocked) {
+                            InstallerCompat.markVendorBlocked()
+                            emit(UpdateProgress(UpdateStage.INSTALLING_SYSTEM, 0.96f, file.length(), file.length(), 0.0, "系统拦截了直接安装，已切换为系统安装界面，请确认更新…"))
+                        }
                         LegacyInstaller.install(ctx, file, archive.packageName, archiveVer)
                     } else throw e
                 }

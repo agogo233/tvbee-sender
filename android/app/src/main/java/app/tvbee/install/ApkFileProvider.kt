@@ -31,12 +31,14 @@ class ApkFileProvider : ContentProvider() {
         val name = uri.lastPathSegment?.takeIf { SAFE_NAME.matches(it) }
             ?: throw FileNotFoundException("Invalid apk uri")
         val ctx = context ?: throw FileNotFoundException("No context")
-        val dir = ctx.externalCacheDir ?: throw FileNotFoundException("No external cache dir")
-        val file = File(dir, name)
-        if (!file.canonicalPath.startsWith(dir.canonicalPath + File.separator) || !file.isFile) {
-            throw FileNotFoundException("APK not found")
+        val dirs = listOfNotNull(ctx.externalCacheDir, ctx.cacheDir)
+        for (dir in dirs) {
+            val file = File(dir, name)
+            if (file.canonicalPath.startsWith(dir.canonicalPath + File.separator) && file.isFile) {
+                return file
+            }
         }
-        return file
+        throw FileNotFoundException("APK not found")
     }
 
     override fun query(

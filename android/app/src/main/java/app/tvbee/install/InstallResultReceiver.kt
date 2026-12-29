@@ -34,7 +34,11 @@ class InstallResultReceiver : BroadcastReceiver() {
     }
 }
 
-class SystemInstallerException(message: String, val retryWithLegacy: Boolean = false) : IllegalStateException(message)
+class SystemInstallerException(
+    message: String,
+    val retryWithLegacy: Boolean = false,
+    val isVendorBlocked: Boolean = false,
+) : IllegalStateException(message)
 
 object SystemInstaller {
     private class Wait { val latch = CountDownLatch(1); var ok = false; var msg: String? = null }
@@ -55,7 +59,13 @@ object SystemInstaller {
             params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val sid = try { pi.createSession(params) } catch (e: Exception) {
-            throw SystemInstallerException("系统安装会话创建失败", retryWithLegacy = true)
+            android.util.Log.w("TVBee", "PackageInstaller.createSession failed", e)
+            val blocked = InstallerCompat.isVendorBlockedError(e)
+            throw SystemInstallerException(
+                if (blocked) "系统拦截了直接安装会话，正在切换到系统安装界面" else "系统安装会话创建失败",
+                retryWithLegacy = true,
+                isVendorBlocked = blocked,
+            )
         }
         val wait = Wait(); waits[sid] = wait
         try {
@@ -72,7 +82,8 @@ object SystemInstaller {
             if (!wait.latch.await(10, TimeUnit.MINUTES)) throw SystemInstallerException("等待安装确认超时", retryWithLegacy = false)
             if (!wait.ok) {
                 val raw = wait.msg
-                val fatal = raw != null && (
+                val blocked = InstallerCompat.isVendorBlockedMessage(raw)
+                val fatal = !blocked && raw != null && (
                     raw.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") ||
                     raw.contains("signatures do not match", true) ||
                     raw.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE") ||
@@ -83,12 +94,14 @@ object SystemInstaller {
                     raw.contains("aborted", true) ||
                     raw.contains("User rejected", true)
                 )
-                throw SystemInstallerException(readable(raw), retryWithLegacy = !fatal)
+                throw SystemInstallerException(readable(raw), retryWithLegacy = !fatal, isVendorBlocked = blocked)
             }
         } catch (e: SystemInstallerException) {
             throw e
         } catch (e: Exception) {
-            throw SystemInstallerException(e.message ?: "系统安装会话异常", retryWithLegacy = true)
+            android.util.Log.w("TVBee", "PackageInstaller session error", e)
+            val blocked = InstallerCompat.isVendorBlockedError(e)
+            throw SystemInstallerException(e.message ?: "系统安装会话异常", retryWithLegacy = true, isVendorBlocked = blocked)
         } finally { waits.remove(sid) }
     }
 
