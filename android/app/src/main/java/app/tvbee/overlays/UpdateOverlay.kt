@@ -307,13 +307,16 @@ class UpdateOverlay(
         }
     }
 
+    private fun canSelfUpdateNow(): Boolean =
+        InstallManager.adbState == InstallManager.AdbState.READY || InstallManager.systemInstallerAllowed()
+
     private fun onPrimaryClick() {
         if (isBusy()) return
         if (stage == UpdateStage.DONE) {
             a.close(this)
             return
         }
-        if (!InstallManager.canInstallNow()) {
+        if (!canSelfUpdateNow()) {
             openPermissionSettings()
             return
         }
@@ -468,7 +471,7 @@ class UpdateOverlay(
 
     override fun onResume() {
         if (!awaitingPermission) return
-        if (InstallManager.canInstallNow()) {
+        if (canSelfUpdateNow()) {
             awaitingPermission = false
             a.toast("已获得安装权限，开始更新 TVBee助手…")
             startUpdate()
