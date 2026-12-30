@@ -28,6 +28,7 @@ import app.tvbee.MainActivity
 import app.tvbee.Overlay
 import app.tvbee.Page
 import app.tvbee.R
+import app.tvbee.s
 import app.tvbee.install.InstallManager
 import app.tvbee.install.Task
 import app.tvbee.net.Api
@@ -78,9 +79,10 @@ class AppsPage(a: MainActivity) : Page(a) {
 
     private val gridView = VerticalGridView(a).apply {
         setNumColumns(6)
-        setColumnWidth(u(252))
-        horizontalSpacing = u(28)
+        setColumnWidth(u(246))
+        horizontalSpacing = u(24)
         verticalSpacing = u(30)
+        setGravity(Gravity.CENTER_HORIZONTAL)
         windowAlignment = BaseGridView.WINDOW_ALIGN_BOTH_EDGE
         windowAlignmentOffsetPercent = 38f
         itemAlignmentOffsetPercent = 50f
@@ -88,6 +90,7 @@ class AppsPage(a: MainActivity) : Page(a) {
         clipToPadding = false
         setPadding(u(Ui.MX), u(24), u(Ui.MX), u(140))
         isVerticalScrollBarEnabled = false
+        isHorizontalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
         itemAnimator = null
         setItemViewCacheSize(18)
@@ -126,7 +129,7 @@ class AppsPage(a: MainActivity) : Page(a) {
         header.addView(FrameLayout(a).apply {
             addView(a.hbox(18).apply {
                 gravity = Gravity.BOTTOM
-                addView(a.label("我的应用", 52, Ui.INK, W.LIGHT))
+                addView(a.label(s(R.string.tab_apps), 52, Ui.INK, W.LIGHT))
                 addView(count)
             }, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM))
             addView(a.vbox(10, Gravity.END).apply {
@@ -135,7 +138,12 @@ class AppsPage(a: MainActivity) : Page(a) {
             }, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM))
         }, lp(-1, -2))
 
-        listOf("最近安装", "占用空间", "名称", "U 盘与本地包").forEachIndexed { i, t ->
+        listOf(
+            s(R.string.apps_seg_recent),
+            s(R.string.apps_seg_size),
+            s(R.string.apps_seg_name),
+            s(R.string.apps_seg_local)
+        ).forEachIndexed { i, t ->
             val b = a.label(t, 22, Ui.SUB, W.MED).apply {
                 setPadding(u(26), u(10), u(26), u(10)); gravity = Gravity.CENTER
                 look(Looks.card(999, 1.04f, 0) { styleSeg() })
@@ -150,7 +158,7 @@ class AppsPage(a: MainActivity) : Page(a) {
             addView(updBtn, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
         }, lp(-1, -2).apply { topMargin = u(20) })
 
-        val scrollTop = u(346)
+        val scrollTop = u(368)
         gridView.adapter = appAdapter
         val gridClip = FrameLayout(a).apply {
             clipChildren = true
@@ -284,13 +292,13 @@ class AppsPage(a: MainActivity) : Page(a) {
         storeBar.setFillColor(when { low -> Ui.RED; warn -> Ui.BEE_DEEP; else -> Ui.INK })
         storeBar.set(usedRatio, false)
         storeText.setTextColor(if (low) Ui.RED else Ui.SUB)
-        storeText.text = (if (low) "空间紧张 · " else "") + "可用 ${mb(avail)} / 共 ${mb(total)}"
+        storeText.text = (if (low) s(R.string.apps_space_low) else "") + s(R.string.apps_space_summary, mb(avail), mb(total))
 
         Async.run({ installed() }) { r ->
             val next = r.getOrDefault(emptyList())
             val changed = next != apps
             apps = next
-            count.text = "${apps.size} 个 · 长按 OK 管理"
+            count.text = s(R.string.apps_count_hint, apps.size)
             if (changed || renderedKey == null) render()
             checkUpdates()
         }
@@ -324,10 +332,10 @@ class AppsPage(a: MainActivity) : Page(a) {
         }
     }
 
-    /** Updates "可更新" badges & top button in-place via RecyclerView payload without interrupting scroll. */
+    /** Updates "updatable" badges & top button in-place via RecyclerView payload without interrupting scroll. */
     private fun refreshUpdateBadgesInPlace() {
         updBtn.visibility = if (updates.isNotEmpty() && mode != 3) View.VISIBLE else View.GONE
-        updBtnText.text = "↻ 全部更新（${updates.size}）"
+        updBtnText.text = s(R.string.apps_update_all, updates.size)
         if (mode == 3) return
         sortedApps.forEachIndexed { idx, l ->
             appAdapter.notifyItemChanged(idx, PAYLOAD_UPDATE)
@@ -352,7 +360,7 @@ class AppsPage(a: MainActivity) : Page(a) {
 
     private fun renderGrid() {
         updBtn.visibility = if (updates.isNotEmpty() && mode != 3) View.VISIBLE else View.GONE
-        updBtnText.text = "↻ 全部更新（${updates.size}）"
+        updBtnText.text = s(R.string.apps_update_all, updates.size)
         if (mode == 3) { renderedKey = "local"; renderLocal(); return }
         sortedApps = when (mode) {
             1 -> apps.sortedByDescending { it.size }
@@ -364,7 +372,7 @@ class AppsPage(a: MainActivity) : Page(a) {
             gridView.visibility = View.GONE
             stateBox.visibility = View.VISIBLE
             stateBox.removeAllViews(); stateFirstFocus = null
-            stateBox.addView(a.label("还没有通过电视安装第三方应用。去「口令」或「装机必备」试试吧", 25, Ui.SUB))
+            stateBox.addView(a.label(s(R.string.apps_empty), 25, Ui.SUB))
             return
         }
         stateBox.visibility = View.GONE
@@ -372,7 +380,7 @@ class AppsPage(a: MainActivity) : Page(a) {
         gridView.visibility = View.VISIBLE
         if (gridView.adapter !== appAdapter) {
             gridView.setNumColumns(6)
-            gridView.setColumnWidth(u(252))
+            gridView.setColumnWidth(u(246))
             gridView.adapter = appAdapter
         }
         appAdapter.notifyDataSetChanged()
@@ -381,10 +389,10 @@ class AppsPage(a: MainActivity) : Page(a) {
     private fun relativeDay(ts: Long): String {
         val diff = ((System.currentTimeMillis() - ts) / 86400000L).coerceAtLeast(0)
         return when {
-            diff == 0L -> "今天"
-            diff == 1L -> "昨天"
-            diff < 7L -> "${diff} 天前"
-            else -> SimpleDateFormat("M 月 d 日", Locale.CHINA).format(Date(ts))
+            diff == 0L -> s(R.string.apps_day_today)
+            diff == 1L -> s(R.string.apps_day_yesterday)
+            diff < 7L -> s(R.string.apps_day_ago, diff)
+            else -> formatShortDate(ts)
         }
     }
 
@@ -414,12 +422,12 @@ class AppsPage(a: MainActivity) : Page(a) {
                 alpha = 0f
             }
             val t = FrameLayout(a).apply {
-                layoutParams = ViewGroup.LayoutParams(u(252), u(228))
+                layoutParams = ViewGroup.LayoutParams(u(246), u(228))
                 clipChildren = false
                 addView(a.vbox(12, Gravity.CENTER_HORIZONTAL).apply {
                     gravity = Gravity.CENTER
                     addView(iv, lp(u(96), u(96)))
-                    addView(title, lp(u(220), -2))
+                    addView(title, lp(u(214), -2))
                     addView(sub)
                 }, FrameLayout.LayoutParams(-1, -1))
                 addView(dot, FrameLayout.LayoutParams(u(14), u(14), Gravity.START or Gravity.TOP).apply { topMargin = u(18); leftMargin = u(18) })
@@ -458,7 +466,7 @@ class AppsPage(a: MainActivity) : Page(a) {
         private fun bindBadge(holder: AppVH, l: Local) {
             val hasUpd = updates.containsKey(l.pkg)
             holder.dot.visibility = if (hasUpd) View.VISIBLE else View.GONE
-            holder.sub.text = if (hasUpd) "可更新" else subtitleFor(l)
+            holder.sub.text = if (hasUpd) s(R.string.search_badge_updatable) else subtitleFor(l)
             holder.sub.tint(if (hasUpd) Ui.BEE_DEEP else Ui.TER)
             holder.sub.typeface = if (hasUpd) Ui.bold else Ui.regular
         }
@@ -468,7 +476,7 @@ class AppsPage(a: MainActivity) : Page(a) {
 
     private fun updateAll() {
         if (updates.isEmpty()) return
-        a.install(updates.values.map { Task(it, null, it.name, "更新到 ${it.versionName}", code = it.code) })
+        a.install(updates.values.map { Task(it, null, it.name, s(R.string.apps_update_to, it.versionName), code = it.code) })
     }
 
     // ---------------- local packages (USB drives & Download folder, Android 5–14 compatible) ----------------
@@ -483,7 +491,7 @@ class AppsPage(a: MainActivity) : Page(a) {
             val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${a.packageName}"))
             runCatching { a.startActivity(intent) }.onFailure {
                 runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
-                    .onFailure { a.toast("请在系统设置里允许 TVBee 访问所有文件") }
+                    .onFailure { a.toast(s(R.string.apps_storage_toast)) }
             }
         } else if (Build.VERSION.SDK_INT >= 23) {
             a.requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 7)
@@ -495,9 +503,9 @@ class AppsPage(a: MainActivity) : Page(a) {
         stateBox.visibility = View.VISIBLE
         stateBox.removeAllViews(); stateFirstFocus = null
         if (!hasStorageAccess()) {
-            stateBox.addView(a.label("读取 U 盘和下载目录需要文件访问权限", 28, Ui.INK, W.MED))
-            stateBox.addView(a.label(if (Build.VERSION.SDK_INT >= 30) "Android 11 及以上系统需要在系统设置中允许 TVBee 管理所有文件" else "授权后即可自动发现 U 盘根目录与 TVBee 文件夹里的 .apk 安装包", 22, Ui.SUB))
-            val allowBtn = a.label("前往授权", 23, Ui.INK, W.BOLD).apply {
+            stateBox.addView(a.label(s(R.string.apps_storage_title), 28, Ui.INK, W.MED))
+            stateBox.addView(a.label(if (Build.VERSION.SDK_INT >= 30) s(R.string.apps_storage_desc_api30) else s(R.string.apps_storage_desc_legacy), 22, Ui.SUB))
+            val allowBtn = a.label(s(R.string.apps_storage_allow), 23, Ui.INK, W.BOLD).apply {
                 setPadding(u(32), u(16), u(32), u(16))
                 look(Looks.primary(999, 1.07f))
                 setOnClickListener { requestStorageAccess() }
@@ -509,7 +517,7 @@ class AppsPage(a: MainActivity) : Page(a) {
         stateBox.addView(a.hbox(18).apply {
             setPadding(0, u(4), 0, 0)
             addView(HoneycombLoader(a))
-            addView(a.label("正在扫描 U 盘和本机下载目录…", 24, Ui.SUB))
+            addView(a.label(s(R.string.apps_scanning), 24, Ui.SUB))
         })
         Async.run({ scan() }) { r ->
             if (mode != 3) return@run
@@ -518,8 +526,8 @@ class AppsPage(a: MainActivity) : Page(a) {
             a.refreshBadges()
             if (list.isEmpty()) {
                 stateBox.removeAllViews(); stateFirstFocus = null
-                stateBox.addView(a.label("没有找到 .apk 安装包", 28, Ui.INK, W.MED))
-                stateBox.addView(a.label("插入 U 盘后会自动检测。请把 .apk 放在 U 盘根目录、TVBee 或 Download 文件夹中", 23, Ui.SUB).apply { maxLines = 2 })
+                stateBox.addView(a.label(s(R.string.apps_no_apk_title), 28, Ui.INK, W.MED))
+                stateBox.addView(a.label(s(R.string.apps_no_apk_sub), 23, Ui.SUB).apply { maxLines = 2 })
                 return@run
             }
             localApks = list
@@ -527,7 +535,7 @@ class AppsPage(a: MainActivity) : Page(a) {
             gridView.visibility = View.VISIBLE
             if (gridView.adapter !== apkAdapter) {
                 gridView.setNumColumns(4)
-                gridView.setColumnWidth(u(390))
+                gridView.setColumnWidth(u(380))
                 gridView.adapter = apkAdapter
             }
             apkAdapter.notifyDataSetChanged()
@@ -577,11 +585,11 @@ class AppsPage(a: MainActivity) : Page(a) {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ApkVH {
             val iv = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
             val badge = a.label("", 17, Ui.SUB, W.BOLD).apply { setPadding(u(12), u(3), u(12), u(3)) }
-            val installedTag = a.label("可覆盖更新", 17, Ui.GREEN, W.MED)
+            val installedTag = a.label(s(R.string.apps_tag_overwrite), 17, Ui.GREEN, W.MED)
             val title = a.label("", 25, Ui.INK, W.MED)
             val sub = a.label("", 19, Ui.TER).tnum()
             val c = a.hbox(18).apply {
-                layoutParams = ViewGroup.LayoutParams(u(390), u(204))
+                layoutParams = ViewGroup.LayoutParams(u(380), u(204))
                 setPadding(u(24), u(22), u(24), u(22))
                 addView(iv, lp(u(86), u(86)))
                 addView(a.vbox(7).apply {
@@ -594,7 +602,7 @@ class AppsPage(a: MainActivity) : Page(a) {
             val vh = ApkVH(c, iv, badge, installedTag, title, sub)
             c.setOnClickListener {
                 vh.bound?.let { apk ->
-                    a.install(listOf(Task(null, apk.file, apk.label, (if (apk.fromUsb) "U 盘 · " else "本机 · ") + (apk.file.parentFile?.name ?: ""))))
+                    a.install(listOf(Task(null, apk.file, apk.label, (if (apk.fromUsb) s(R.string.apps_source_usb_prefix) else s(R.string.apps_source_local_prefix)) + (apk.file.parentFile?.name ?: ""))))
                 }
             }
             val openDel = { vh.bound?.let { apk -> a.open(LocalApkMenu(a, apk) { renderLocal() }) }; Unit }
@@ -607,14 +615,20 @@ class AppsPage(a: MainActivity) : Page(a) {
             val apk = localApks[position]
             holder.bound = apk
             holder.iv.setImageDrawable(apk.icon)
-            holder.badge.text = if (apk.fromUsb) "U 盘" else "本机"
+            holder.badge.text = if (apk.fromUsb) s(R.string.apps_badge_usb) else s(R.string.apps_badge_local)
             holder.badge.tint(if (apk.fromUsb) Ui.INK else Ui.SUB)
             holder.badge.background = Ui.round(if (apk.fromUsb) Ui.BEE_TINT else Ui.FILL, 999)
             holder.installedTag.visibility = if (apk.installed) View.VISIBLE else View.GONE
             holder.title.text = apk.label
-            holder.sub.text = "${apk.version.ifEmpty { "本地包" }} · ${mb(apk.file.length())}"
+            holder.sub.text = "${apk.version.ifEmpty { s(R.string.apps_local_pkg_label) }} · ${mb(apk.file.length())}"
         }
     }
+}
+
+private fun formatShortDate(ts: Long): String {
+    val loc = Locale.getDefault()
+    val pattern = if (loc.language == "zh") "M 月 d 日" else "MMM d"
+    return SimpleDateFormat(pattern, loc).format(Date(ts))
 }
 
 /** Modal context menu for an installed app: Open, Update, Export APK to USB/Download, Info, Silent Uninstall. */
@@ -634,43 +648,43 @@ class AppMenu(a: MainActivity, private val l: AppsPage.Local, private val update
             addView(ImageView(a).apply { setImageDrawable(Icons.ofPackage(l.pkg, l.label)) }, lp(u(68), u(68)))
             addView(a.vbox(5).apply {
                 addView(a.label(l.label, 27, Ui.INK, W.MED))
-                addView(a.label("v${l.version} · ${mb(l.size)} · ${SimpleDateFormat("M 月 d 日", Locale.CHINA).format(Date(l.installedAt))}", 19, Ui.TER).tnum())
+                addView(a.label("v${l.version} · ${mb(l.size)} · ${formatShortDate(l.installedAt)}", 19, Ui.TER).tnum())
             })
         })
         m.addView(View(a).apply { setBackgroundColor(Ui.LINE) }, lp(-1, 1).apply { bottomMargin = u(8) })
 
-        firstItem = item(m, "▶  打开") { a.close(this); ResultOverlay.launch(a, l.pkg, l.label) }
+        firstItem = item(m, s(R.string.apps_menu_open)) { a.close(this); ResultOverlay.launch(a, l.pkg, l.label) }
         if (update != null) {
-            item(m, "↻  更新应用", "v${update.versionName}", Ui.INK, honey = true) {
+            item(m, s(R.string.apps_menu_update), "v${update.versionName}", Ui.INK, honey = true) {
                 a.close(this)
-                a.install(listOf(Task(update, null, update.name, "更新到 ${update.versionName}", code = update.code)))
+                a.install(listOf(Task(update, null, update.name, s(R.string.apps_update_to, update.versionName), code = update.code)))
             }
         }
-        item(m, "↗  备份安装包到 U 盘 / 下载") {
+        item(m, s(R.string.apps_menu_export)) {
             a.close(this)
             exportApk(l)
         }
-        item(m, "ⓘ  系统应用详情") {
+        item(m, s(R.string.apps_menu_details)) {
             a.close(this)
             runCatching { a.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${l.pkg}"))) }
-                .onFailure { a.toast("这台设备打不开系统应用详情") }
+                .onFailure { a.toast(s(R.string.apps_menu_details_fail)) }
         }
 
         // Destructive action clearly separated & auto-resets armed state on focus loss
         m.addView(View(a).apply { setBackgroundColor(Ui.LINE) }, lp(-1, 1).apply { topMargin = u(6); bottomMargin = u(6) })
-        val uninstallText = a.label("✕  卸载", 24, Ui.RED, W.MED)
+        val uninstallText = a.label(s(R.string.apps_menu_uninstall), 24, Ui.RED, W.MED)
         val uninstallRow = a.hbox(12).apply {
             setPadding(u(22), 0, u(22), 0)
             addView(uninstallText, lp(0, -2, 1f))
             look(Looks.danger(20, 0, 1.035f) { f ->
-                if (!f && armed) { armed = false; uninstallText.text = "✕  卸载" }
+                if (!f && armed) { armed = false; uninstallText.text = s(R.string.apps_menu_uninstall) }
                 uninstallText.setTextColor(if (f) Ui.WHITE else Ui.RED)
             })
             setOnClickListener {
-                if (!armed) { armed = true; uninstallText.text = "确认卸载 ${l.label}？再按一次"; return@setOnClickListener }
+                if (!armed) { armed = true; uninstallText.text = s(R.string.apps_menu_uninstall_confirm, l.label); return@setOnClickListener }
                 a.close(this@AppMenu)
                 InstallManager.uninstallSilently(l.pkg) { ok ->
-                    if (ok) { a.toast("已静默卸载 ${l.label}"); changed() }
+                    if (ok) { a.toast(s(R.string.apps_menu_uninstalled, l.label)); changed() }
                     else runCatching { a.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${l.pkg}"))) }
                 }
             }
@@ -683,17 +697,17 @@ class AppMenu(a: MainActivity, private val l: AppsPage.Local, private val update
     }
 
     private fun exportApk(l: AppsPage.Local) {
-        a.toast("正在导出 ${l.label} 安装包…")
+        a.toast(s(R.string.apps_exporting, l.label))
         Async.run({
             val usb = File("/storage").listFiles()?.firstOrNull { it.isDirectory && it.name != "emulated" && it.name != "self" && it.canWrite() }
             val dir = File(usb ?: File(Environment.getExternalStorageDirectory(), "Download"), "TVBee").apply { mkdirs() }
             val safeName = l.label.replace(Regex("[\\\\/:*?\"<>|]"), "_")
             val dest = File(dir, "${safeName}_${l.version.ifEmpty { "backup" }}.apk")
             File(l.sourceApk).copyTo(dest, overwrite = true)
-            (if (usb != null) "U 盘/TVBee" else "Download/TVBee") + "/${dest.name}"
+            (if (usb != null) s(R.string.apps_usb_tvbee) else "Download/TVBee") + "/${dest.name}"
         }) { r ->
-            r.onSuccess { path -> a.toast("已备份到 $path", 4000) }
-            r.onFailure { a.toast("导出失败：请先在「U 盘与本地包」允许文件权限") }
+            r.onSuccess { path -> a.toast(s(R.string.apps_exported, path), 4000) }
+            r.onFailure { a.toast(s(R.string.apps_export_failed)) }
         }
     }
 
@@ -730,29 +744,29 @@ class LocalApkMenu(a: MainActivity, private val apk: AppsPage.Apk, private val c
             addView(a.label(apk.label, 26, Ui.INK, W.MED))
             addView(a.label("${apk.file.name} · ${mb(apk.file.length())}", 19, Ui.TER).tnum())
         })
-        val installT = a.label("↓  立即安装", 24, Ui.INK, W.BOLD)
+        val installT = a.label(s(R.string.apps_local_apk_install), 24, Ui.INK, W.BOLD)
         firstItem = a.hbox().apply {
             setPadding(u(22), 0, u(22), 0); addView(installT)
             look(Looks.primary(20, 1.035f))
             setOnClickListener {
                 a.close(this@LocalApkMenu)
-                a.install(listOf(Task(null, apk.file, apk.label, if (apk.fromUsb) "U 盘安装包" else "本地安装包")))
+                a.install(listOf(Task(null, apk.file, apk.label, if (apk.fromUsb) s(R.string.apps_local_apk_source_usb) else s(R.string.apps_local_apk_source_local))))
             }
         }
         m.addView(firstItem, lp(-1, u(72)))
 
-        val delT = a.label("✕  删除此安装包文件", 23, Ui.RED, W.MED)
+        val delT = a.label(s(R.string.apps_local_apk_delete), 23, Ui.RED, W.MED)
         val delRow = a.hbox().apply {
             setPadding(u(22), 0, u(22), 0); addView(delT)
             look(Looks.danger(20, 0, 1.035f) { f ->
-                if (!f && armed) { armed = false; delT.text = "✕  删除此安装包文件" }
+                if (!f && armed) { armed = false; delT.text = s(R.string.apps_local_apk_delete) }
                 delT.setTextColor(if (f) Ui.WHITE else Ui.RED)
             })
             setOnClickListener {
-                if (!armed) { armed = true; delT.text = "确认永久删除该文件？再按一次"; return@setOnClickListener }
+                if (!armed) { armed = true; delT.text = s(R.string.apps_local_apk_delete_confirm); return@setOnClickListener }
                 val ok = runCatching { apk.file.delete() }.getOrDefault(false)
                 a.close(this@LocalApkMenu)
-                a.toast(if (ok) "已删除 ${apk.file.name}" else "删除失败，可能为只读 U 盘")
+                a.toast(if (ok) s(R.string.apps_local_apk_deleted, apk.file.name) else s(R.string.apps_local_apk_delete_fail))
                 if (ok) changed()
             }
         }

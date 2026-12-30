@@ -13,5 +13,6 @@ class TVBeeApp : Application() {
     companion object {
         lateinit var instance: TVBeeApp
             private set
+        val isReady: Boolean get() = ::instance.isInitialized
     }
 }

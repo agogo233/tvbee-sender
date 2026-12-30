@@ -7,6 +7,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import app.tvbee.MainActivity
 import app.tvbee.Overlay
+import app.tvbee.R
+import app.tvbee.s
 import app.tvbee.net.Async
 import app.tvbee.ui.Looks
 import app.tvbee.ui.Ui
@@ -55,21 +57,21 @@ class CreateCodeOverlay(a: MainActivity) : Overlay(a) {
         // Left: concise value & 3 steps
         val left = a.vbox(0).apply { clipChildren = false; clipToPadding = false }
         left.addView(a.label(
-            if (isLan) "同一 Wi-Fi 下扫码 · 免登录" else "手机浏览器扫码 · 免登录",
+            if (isLan) s(R.string.create_code_badge_lan) else s(R.string.create_code_badge_web),
             19, Ui.BEE_DEEP, W.MED
         ).apply {
             background = Ui.round(Ui.BEE_TINT, 999)
             setPadding(u(18), u(7), u(18), u(7))
         }, lp(-2, -2))
 
-        left.addView(a.label("创建你的 4 位口令", 46, Ui.INK, W.LIGHT), lp().apply { topMargin = u(18) })
-        left.addView(a.label("把自己的安装包分享给家人，或把常用软件拼成一个合集码。", 21, Ui.SUB).apply { maxLines = 2 }, lp().apply { topMargin = u(10) })
+        left.addView(a.label(s(R.string.create_code_title), 46, Ui.INK, W.LIGHT), lp().apply { topMargin = u(18) })
+        left.addView(a.label(s(R.string.create_code_sub), 21, Ui.SUB).apply { maxLines = 2 }, lp().apply { topMargin = u(10) })
 
         val steps = a.vbox(16)
         listOf(
-            "上传 .apk 生成临时口令" to "小于 100 MB · 24 小时有效 · 最多 10 次；官方库同签名版本自动给永久码",
-            "自选官方库拼成合集码" to "任选 2–15 个已审核应用 · 30 天有效 · 不限次数，一码装全套",
-            "回到电视输入 4 位口令" to "在本页输码即可静默安装，本机浏览器可随时查看余量或销毁"
+            s(R.string.create_code_step1_title) to s(R.string.create_code_step1_desc),
+            s(R.string.create_code_step2_title) to s(R.string.create_code_step2_desc),
+            s(R.string.create_code_step3_title) to s(R.string.create_code_step3_desc)
         ).forEachIndexed { i, (title, desc) ->
             steps.addView(a.hbox(16, Gravity.TOP).apply {
                 addView(a.label("${i + 1}", 18, Ui.INK, W.BOLD).apply {
@@ -83,7 +85,7 @@ class CreateCodeOverlay(a: MainActivity) : Overlay(a) {
         }
         left.addView(steps, lp(-1, -2).apply { topMargin = u(28) })
 
-        closeBtn = a.label("知道了 · 返回输入口令", 23, Ui.INK, W.BOLD).apply {
+        closeBtn = a.label(s(R.string.create_code_close), 23, Ui.INK, W.BOLD).apply {
             gravity = Gravity.CENTER
             setPadding(u(34), u(16), u(34), u(16))
             look(Looks.primary(999, 1.05f))
@@ -104,7 +106,7 @@ class CreateCodeOverlay(a: MainActivity) : Overlay(a) {
             background = Ui.round(Ui.BG, 34, Ui.BORDER, 1)
             setPadding(u(28), u(28), u(28), u(24))
             addView(qrPlate, lp(u(352), u(352)))
-            addView(a.label("手机扫码打开创建页", 22, Ui.INK, W.MED).apply { gravity = Gravity.CENTER }, lp(-1, -2).apply { topMargin = u(2) })
+            addView(a.label(s(R.string.create_code_qr_cap), 22, Ui.INK, W.MED).apply { gravity = Gravity.CENTER }, lp(-1, -2).apply { topMargin = u(2) })
             addView(a.label(cleanUrl, 19, Ui.TER).tnum().apply { gravity = Gravity.CENTER; maxLines = 2 }, lp(-1, -2))
         }
         sheet.addView(right, lp(u(408), -2))

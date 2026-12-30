@@ -17,6 +17,8 @@ import android.widget.ImageView
 import android.widget.TextView
 import app.tvbee.MainActivity
 import app.tvbee.Page
+import app.tvbee.R
+import app.tvbee.s
 import app.tvbee.net.Api
 import app.tvbee.net.AppInfo
 import app.tvbee.net.apps
@@ -50,7 +52,7 @@ class SearchPage(a: MainActivity) : Page(a) {
     override val root = FrameLayout(a).apply { clipChildren = false }
     private val q = StringBuilder()
     private val typed = a.label("", 44, Ui.INK, W.MED, 0.08f)
-    private val placeholder = a.label("拼音首字母或全拼", 32, Ui.TER, W.REG)
+    private val placeholder = a.label(s(R.string.search_placeholder), 32, Ui.TER, W.REG)
     private val keys = mutableMapOf<String, TextView>()
     private val keyRows = mutableListOf<List<TextView>>()
     private val recent = a.hbox(12).apply { clipChildren = false; clipToPadding = false }
@@ -89,7 +91,7 @@ class SearchPage(a: MainActivity) : Page(a) {
             })
             addView(caret, lp(u(4), u(46)))
         }, lp(-1, u(90)))
-        panel.addView(a.label("首字母或全拼，例如 ystjg、yunshiting；分类如 ys、tp", 20, Ui.TER))
+        panel.addView(a.label(s(R.string.search_tip), 20, Ui.TER))
 
         val letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
         var row = a.hbox(11).apply { clipChildren = false }
@@ -105,8 +107,8 @@ class SearchPage(a: MainActivity) : Page(a) {
                 row = a.hbox(11).apply { clipChildren = false }; rowKeys = mutableListOf()
             }
         }
-        val delBtn = key("删除") { erase() }
-        val clrBtn = key("清空") { clear() }
+        val delBtn = key(s(R.string.key_delete)) { erase() }
+        val clrBtn = key(s(R.string.key_clear)) { clear() }
         rowKeys += delBtn; rowKeys += clrBtn
         row.addView(delBtn, lp(0, u(70), 2f))
         row.addView(clrBtn, lp(0, u(70), 2f))
@@ -126,7 +128,7 @@ class SearchPage(a: MainActivity) : Page(a) {
         root.place(res, 860, 200, u(1920 - Ui.MX - 860))
 
         root.addView(
-            a.hintBar("← →" to "键盘与结果切换", "返回" to "删除字母"),
+            a.hintBar("← →" to s(R.string.search_hint_switch_v), s(R.string.code_hint_back_k) to s(R.string.search_hint_del_v)),
             FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM).apply { leftMargin = u(Ui.MX); bottomMargin = u(56) }
         )
         renderQuery(); empty()
@@ -237,7 +239,7 @@ class SearchPage(a: MainActivity) : Page(a) {
         recent.removeAllViews()
         val items = Prefs.recentQueries
         if (items.isEmpty()) return
-        recent.addView(a.label("最近", 20, Ui.TER, W.MED))
+        recent.addView(a.label(s(R.string.search_recent), 20, Ui.TER, W.MED))
         for (r in items.take(4)) {
             val t = a.label(r.uppercase(), 20, Ui.INK, W.MED, 0.06f).apply {
                 setPadding(u(16), u(8), u(16), u(8))
@@ -249,14 +251,14 @@ class SearchPage(a: MainActivity) : Page(a) {
     }
 
     private fun empty() {
-        head.text = "按拼音找口令"
-        headSub.text = "忘了口令也能直接装"
+        head.text = s(R.string.search_empty_head)
+        headSub.text = s(R.string.search_empty_sub)
         list.removeAllViews(); resultRows.clear()
         if (hotItems.isEmpty()) {
-            list.addView(a.label("输入应用名的拼音首字母，例如 YSTJG 找「云视听极光」，YS 看全部影视应用", 25, Ui.SUB).apply { maxLines = 2 })
+            list.addView(a.label(s(R.string.search_empty_guide), 25, Ui.SUB).apply { maxLines = 2 })
             return
         }
-        list.addView(a.label("大家都在找 · 按 → 可直接选择", 22, Ui.TER, W.MED))
+        list.addView(a.label(s(R.string.search_hot_title), 22, Ui.TER, W.MED))
         hotItems.chunked(2).forEach { pair ->
             val r = a.hbox(18).apply { clipChildren = false; clipToPadding = false }
             pair.forEach { h ->
@@ -284,7 +286,7 @@ class SearchPage(a: MainActivity) : Page(a) {
                                 background = Ui.round(Ui.FILL, 8)
                                 setPadding(u(9), u(2), u(9), u(2))
                             })
-                            addView(a.label(if (isCol) "精选合集" else "热门应用", 19, Ui.TER))
+                            addView(a.label(if (isCol) s(R.string.search_tag_collection) else s(R.string.search_tag_hot_app), 19, Ui.TER))
                         })
                     }, lp(0, -2, 1f))
                     addView(a.label("›", 34, Ui.TER, W.LIGHT))
@@ -307,12 +309,12 @@ class SearchPage(a: MainActivity) : Page(a) {
         list.addView(a.hbox(18).apply {
             setPadding(u(6), u(24), 0, 0)
             addView(HoneycombLoader(a))
-            addView(a.label("正在搜索「${query.uppercase()}」…", 24, Ui.SUB))
+            addView(a.label(s(R.string.search_searching, query.uppercase()), 24, Ui.SUB))
         })
         Async.run({ Api.get("/api/search?q=" + URLEncoder.encode(query, "UTF-8")) }) { r ->
             if (s != seq) return@run
             r.onSuccess { j -> show(query, j) }
-            r.onFailure { e -> head.text = "搜索失败"; headSub.text = e.message ?: ""; list.removeAllViews(); resultRows.clear() }
+            r.onFailure { e -> head.text = s(R.string.search_failed); headSub.text = e.message ?: ""; list.removeAllViews(); resultRows.clear() }
         }
     }
 
@@ -320,15 +322,18 @@ class SearchPage(a: MainActivity) : Page(a) {
         val results = j.optJSONArray("results").objects()
         val cols = j.optJSONArray("collections").objects()
         val named = cols.filter { it.optBoolean("matched") }
-        head.text = "“${query.uppercase()}” 的结果"
-        headSub.text = listOfNotNull(named.size.takeIf { it > 0 }?.let { "$it 个合集" }, results.size.takeIf { it > 0 }?.let { "$it 个应用" }).joinToString(" · ")
+        head.text = s(R.string.search_results_head, query.uppercase())
+        headSub.text = listOfNotNull(
+            named.size.takeIf { it > 0 }?.let { s(R.string.search_count_collections, it) },
+            results.size.takeIf { it > 0 }?.let { s(R.string.search_count_apps, it) }
+        ).joinToString(" · ")
         list.removeAllViews(); resultRows.clear()
         resultScroll.scrollTo(0, 0)
         if (results.isEmpty() && named.isEmpty()) {
             list.addView(a.vbox(12).apply {
                 setPadding(u(8), u(18), 0, 0)
-                addView(a.label("没有找到匹配的应用", 28, Ui.INK, W.MED))
-                addView(a.label("试试少输入几个字母，或输入分类的首字母，如 YS（影视）、TP（投屏）", 23, Ui.SUB))
+                addView(a.label(s(R.string.search_no_results), 28, Ui.INK, W.MED))
+                addView(a.label(s(R.string.search_no_results_tip), 23, Ui.SUB))
             })
             return
         }
@@ -345,10 +350,10 @@ class SearchPage(a: MainActivity) : Page(a) {
     private fun addCollection(c: JSONObject, containing: String?) {
         val t = a.label("", 22, Ui.INK).apply {
             maxLines = 2
-            text = SpannableStringBuilder(if (containing != null) "$containing 也收录在合集 " else "合集 ").apply {
+            text = SpannableStringBuilder(if (containing != null) s(R.string.search_col_containing, containing) else s(R.string.search_col_prefix)).apply {
                 val st = length; append(" ${c.optString("code")} ")
                 setSpan(BackgroundColorSpan(Ui.BEE_SOFT), st, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                append(" ${c.optString("name")}，一次装好 ${c.optInt("count")} 个应用")
+                append(s(R.string.search_col_suffix, c.optString("name"), c.optInt("count")))
             }
         }
         val colCode = c.optString("code")
@@ -359,7 +364,7 @@ class SearchPage(a: MainActivity) : Page(a) {
             setPadding(u(24), u(20), u(28), u(20))
             addView(CollectionFolderIconView(a, colApps), lp(u(56), u(56)))
             addView(t, lp(0, -2, 1f))
-            addView(a.label("查看合集 ›", 21, Ui.INK, W.MED))
+            addView(a.label(s(R.string.search_view_collection), 21, Ui.INK, W.MED))
             look(Looks.card(26, 1.03f, Ui.PLATE, Ui.BEE_DEEP))
             setOnClickListener { lookup(c.optString("code")) }
         }
@@ -384,21 +389,21 @@ class SearchPage(a: MainActivity) : Page(a) {
         val st = Pm.state(app)
 
         val statusBadge = when (st) {
-            Installed.SAME, Installed.NEWER -> a.label("✓ 已安装", 18, Ui.GREEN, W.MED).apply {
+            Installed.SAME, Installed.NEWER -> a.label(s(R.string.result_state_installed), 18, Ui.GREEN, W.MED).apply {
                 background = Ui.round(Ui.GREEN_SOFT, 999); setPadding(u(12), u(4), u(12), u(4))
             }
-            Installed.OLDER -> a.label("可更新", 18, Ui.INK, W.BOLD).apply {
+            Installed.OLDER -> a.label(s(R.string.search_badge_updatable), 18, Ui.INK, W.BOLD).apply {
                 background = Ui.round(Ui.BEE_TINT, 999); setPadding(u(12), u(4), u(12), u(4))
             }
             else -> null
         }
 
         val btnLabel = when (st) {
-            Installed.SAME, Installed.NEWER -> "▶ 打开"
-            Installed.OLDER -> "↻ 更新"
-            else -> "↓ 查看"
+            Installed.SAME, Installed.NEWER -> s(R.string.search_btn_open)
+            Installed.OLDER -> s(R.string.search_btn_update)
+            else -> s(R.string.search_btn_view)
         }
-        val btn = a.label(btnLabel.drop(2), 21, Ui.INK, W.MED).apply {
+        val btn = a.label(btnLabel, 21, Ui.INK, W.MED).apply {
             gravity = Gravity.CENTER
             background = Ui.round(Ui.BEE, 999)
             setPadding(u(24), u(13), u(24), u(13))
@@ -421,14 +426,14 @@ class SearchPage(a: MainActivity) : Page(a) {
                 addView(a.label(pinyin(app.tokens, query), 21, Ui.SUB, W.REG, 0.02f))
             }, lp(0, -2, 1f))
             addView(a.vbox(4, Gravity.END).apply {
-                addView(a.label("口令", 18, Ui.TER, W.MED, 0.08f))
+                addView(a.label(s(R.string.result_chip_code), 18, Ui.TER, W.MED, 0.08f))
                 addView(a.label(app.code ?: "", 32, Ui.INK, W.MED, 0.12f).tnum())
             }, lp(u(126), -2))
             addView(actionSlot, lp(u(144), u(56)))
             look(Looks.card(28, 1.03f) { f ->
                 btn.animate().alpha(if (f) 1f else 0f).setDuration(150).start()
                 chev.animate().alpha(if (f) 0f else 1f).setDuration(150).start()
-                if (f) headSub.text = "第 $index / $total 个"
+                if (f) headSub.text = s(R.string.search_index_of, index, total)
             })
             setOnClickListener { app.code?.let { lookup(it) } }
         }
@@ -437,8 +442,8 @@ class SearchPage(a: MainActivity) : Page(a) {
     private fun lookup(code: String) {
         remember()
         Async.run({ Api.get("/api/code/$code") }) { r ->
-            r.onSuccess { a.open(ResultOverlay(a, it, "查询")) }
-            r.onFailure { a.toast(it.message ?: "打开失败") }
+            r.onSuccess { a.open(ResultOverlay(a, it, s(R.string.tab_search))) }
+            r.onFailure { a.toast(it.message ?: s(R.string.search_open_failed)) }
         }
     }
 

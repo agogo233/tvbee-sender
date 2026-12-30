@@ -14,6 +14,7 @@ import app.tvbee.BuildConfig
 import app.tvbee.MainActivity
 import app.tvbee.Overlay
 import app.tvbee.R
+import app.tvbee.s
 import app.tvbee.install.InstallManager
 import app.tvbee.ui.Looks
 import app.tvbee.ui.ProgressBarView
@@ -61,7 +62,7 @@ class UpdateOverlay(
     private var awaitingPermission = false
     private var exitArmedAt = 0L
 
-    private val primaryText = a.label("立即更新", 25, Ui.ON_BEE, W.BOLD)
+    private val primaryText = a.label(s(R.string.update_btn_now), 25, Ui.ON_BEE, W.BOLD)
     private val primaryBtn: LinearLayout
     private val secondaryText = a.label("", 24, if (isForce) Ui.RED else Ui.INK, W.MED)
     private val secondaryBtn: LinearLayout
@@ -95,10 +96,10 @@ class UpdateOverlay(
 
         // Top header: TVBee icon + tier badge + version transition
         val badgeText = when (info.level) {
-            UpdateLevel.FORCE -> "必须更新"
-            UpdateLevel.SEMI_FORCE -> "重要更新"
-            UpdateLevel.STANDARD -> "发现新版本"
-            UpdateLevel.WEAK -> "版本更新"
+            UpdateLevel.FORCE -> s(R.string.update_badge_force)
+            UpdateLevel.SEMI_FORCE -> s(R.string.update_badge_semi)
+            UpdateLevel.STANDARD -> s(R.string.update_badge_standard)
+            UpdateLevel.WEAK -> s(R.string.update_badge_weak)
         }
         val badgeBg = if (isForce) Ui.RED_SOFT else Ui.BEE_SOFT
         val badgeFg = if (isForce) Ui.RED else Ui.BEE_DEEP
@@ -107,9 +108,9 @@ class UpdateOverlay(
             setPadding(u(16), u(5), u(16), u(5))
         }
 
-        val verTitle = info.title.takeIf { it.isNotBlank() } ?: "TVBee助手 v${info.versionName.ifEmpty { info.versionCode.toString() }}"
+        val verTitle = info.title.takeIf { it.isNotBlank() } ?: s(R.string.update_default_title, info.versionName.ifEmpty { info.versionCode.toString() })
         val sizePart = if (info.size > 0) "  ·  ${mb(info.size)}" else ""
-        val verMeta = "当前 v${BuildConfig.VERSION_NAME}  →  新版本 v${info.versionName.ifEmpty { info.versionCode.toString() }}$sizePart"
+        val verMeta = s(R.string.update_ver_meta, BuildConfig.VERSION_NAME, info.versionName.ifEmpty { info.versionCode.toString() }, sizePart)
 
         sheet.addView(a.hbox(22).apply {
             addView(ImageView(a).apply { setImageResource(R.drawable.ic_launcher) }, lp(u(76), u(76)))
@@ -121,7 +122,7 @@ class UpdateOverlay(
         }, lp(-1, -2))
 
         // Release notes box
-        val notesText = info.notes.trim().ifEmpty { "优化系统稳定性与使用体验，建议升级至最新版本。" }
+        val notesText = info.notes.trim().ifEmpty { s(R.string.update_default_notes) }
         val notesBody = a.label(notesText, 22, Ui.INK).apply {
             maxLines = 40
             ellipsize = null
@@ -130,7 +131,7 @@ class UpdateOverlay(
         val notesBox = a.vbox(10).apply {
             background = Ui.round(Ui.BG, 24)
             setPadding(u(26), u(20), u(26), u(22))
-            addView(a.label("更新内容", 19, Ui.TER, W.MED))
+            addView(a.label(s(R.string.update_notes_title), 19, Ui.TER, W.MED))
             val scroll = TvScrollView(a, topSafePx = 12, bottomSafePx = 12).apply {
                 addView(notesBody, FrameLayout.LayoutParams(-1, -2))
             }
@@ -164,7 +165,7 @@ class UpdateOverlay(
         // Level 2 (STANDARD) ONLY: focusable "Skip this version" checkbox row
         if (allowSkip) {
             val box = a.label("", 20, Ui.ON_BEE, W.BOLD).apply { gravity = Gravity.CENTER }
-            val txt = a.label("跳过此版本（v${info.versionName.ifEmpty { info.versionCode.toString() }}），不再自动弹出提醒", 22, Ui.INK, W.MED)
+            val txt = a.label(s(R.string.update_skip_label, info.versionName.ifEmpty { info.versionCode.toString() }), 22, Ui.INK, W.MED)
             skipBox = box
             skipLabel = txt
             val row = a.hbox(16).apply {
@@ -210,10 +211,10 @@ class UpdateOverlay(
 
         // Quiet tier explanation line
         val hint = when (info.level) {
-            UpdateLevel.FORCE -> "当前版本必须更新后才能继续使用，如暂不更新将退出应用"
-            UpdateLevel.SEMI_FORCE -> "当前版本不支持跳过，未更新前每次启动均会提醒"
-            UpdateLevel.STANDARD -> if (manual) "勾选上方「跳过此版本」后关闭可免除下次启动自动弹窗" else "可按返回键关闭，勾选「跳过此版本」将不再自动弹出"
-            UpdateLevel.WEAK -> "新版本包含功能改进与问题修复，可按需选择更新"
+            UpdateLevel.FORCE -> s(R.string.update_hint_force)
+            UpdateLevel.SEMI_FORCE -> s(R.string.update_hint_semi)
+            UpdateLevel.STANDARD -> if (manual) s(R.string.update_hint_standard_manual) else s(R.string.update_hint_standard_auto)
+            UpdateLevel.WEAK -> s(R.string.update_hint_weak)
         }
         footerHint.text = hint
         sheet.addView(footerHint, lp(-1, -2).apply { topMargin = u(16) })
@@ -250,57 +251,57 @@ class UpdateOverlay(
             UpdateStage.IDLE, UpdateStage.CANCELLED -> {
                 primaryBtn.visibility = View.VISIBLE
                 primaryBtn.isFocusable = true
-                primaryText.text = if (awaitingPermission) "去开启安装权限" else "立即更新"
+                primaryText.text = if (awaitingPermission) s(R.string.update_btn_open_perm) else s(R.string.update_btn_now)
                 secondaryBtn.visibility = View.VISIBLE
                 secondaryText.text = when {
-                    isForce -> "退出应用"
-                    allowSkip && skipChecked -> "跳过并关闭"
-                    manual -> "关闭"
-                    else -> "稍后再说"
+                    isForce -> s(R.string.update_btn_exit)
+                    allowSkip && skipChecked -> s(R.string.update_btn_skip_close)
+                    manual -> s(R.string.update_btn_close)
+                    else -> s(R.string.update_btn_later)
                 }
                 skipRow?.visibility = if (allowSkip) View.VISIBLE else View.GONE
             }
             UpdateStage.DOWNLOADING -> {
                 primaryBtn.visibility = View.VISIBLE
                 primaryBtn.isFocusable = true
-                primaryText.text = "正在下载…"
+                primaryText.text = s(R.string.update_btn_downloading)
                 secondaryBtn.visibility = View.VISIBLE
-                secondaryText.text = "取消下载"
+                secondaryText.text = s(R.string.update_btn_cancel_download)
                 skipRow?.visibility = View.GONE
             }
             UpdateStage.VERIFYING -> {
                 primaryBtn.visibility = View.VISIBLE
-                primaryText.text = "正在校验…"
+                primaryText.text = s(R.string.update_btn_verifying)
                 secondaryBtn.visibility = View.GONE
                 skipRow?.visibility = View.GONE
             }
             UpdateStage.INSTALLING_ADB -> {
                 primaryBtn.visibility = View.VISIBLE
-                primaryText.text = "正在静默更新…"
+                primaryText.text = s(R.string.update_btn_installing_adb)
                 secondaryBtn.visibility = View.GONE
                 skipRow?.visibility = View.GONE
             }
             UpdateStage.INSTALLING_SYSTEM -> {
                 primaryBtn.visibility = View.VISIBLE
-                primaryText.text = "等待系统确认…"
+                primaryText.text = s(R.string.update_btn_waiting_confirm)
                 secondaryBtn.visibility = View.GONE
                 skipRow?.visibility = View.GONE
             }
             UpdateStage.DONE -> {
                 primaryBtn.visibility = View.VISIBLE
-                primaryText.text = "更新完成"
+                primaryText.text = s(R.string.update_btn_done)
                 secondaryBtn.visibility = View.GONE
                 skipRow?.visibility = View.GONE
             }
             UpdateStage.FAILED -> {
                 primaryBtn.visibility = View.VISIBLE
                 primaryBtn.isFocusable = true
-                primaryText.text = if (awaitingPermission) "去开启安装权限" else "重试更新"
+                primaryText.text = if (awaitingPermission) s(R.string.update_btn_open_perm) else s(R.string.update_btn_retry)
                 secondaryBtn.visibility = View.VISIBLE
                 secondaryText.text = when {
-                    isForce -> "退出应用"
-                    allowSkip && skipChecked -> "跳过并关闭"
-                    else -> "稍后再说"
+                    isForce -> s(R.string.update_btn_exit)
+                    allowSkip && skipChecked -> s(R.string.update_btn_skip_close)
+                    else -> s(R.string.update_btn_later)
                 }
                 skipRow?.visibility = if (allowSkip) View.VISIBLE else View.GONE
             }
@@ -339,11 +340,11 @@ class UpdateOverlay(
     private fun openPermissionSettings() {
         awaitingPermission = true
         errorBox.visibility = View.VISIBLE
-        errorTitle.text = "需要先开启安装权限"
+        errorTitle.text = s(R.string.update_perm_title)
         errorSub.text = if (Build.VERSION.SDK_INT >= 26)
-            "在系统设置中打开「允许安装未知应用」，完成后按返回键将自动开始更新"
+            s(R.string.update_perm_sub_api26)
         else
-            "在系统安全设置中打开「未知来源」，完成后按返回键将自动开始更新"
+            s(R.string.update_perm_sub_legacy)
         refreshButtons()
         val ok = if (Build.VERSION.SDK_INT >= 26) {
             runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) }.isSuccess
@@ -351,7 +352,7 @@ class UpdateOverlay(
             runCatching { a.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }.isSuccess
         }
         if (!ok && !runCatching { a.startActivity(Intent(Settings.ACTION_SETTINGS)) }.isSuccess) {
-            a.toast("无法打开系统设置，请手动前往设置开启未知来源权限", 4000)
+            a.toast(s(R.string.update_perm_cant_open), 4000)
         }
     }
 
@@ -361,7 +362,7 @@ class UpdateOverlay(
         progressWrap.visibility = View.VISIBLE
         progressBar.setFillColor(Ui.BEE)
         progressBar.set(0f, false)
-        progressL.text = "准备下载更新包…"
+        progressL.text = s(R.string.update_preparing)
         progressR.text = if (info.size > 0) mb(info.size) else ""
         stage = UpdateStage.DOWNLOADING
         refreshButtons()
@@ -379,7 +380,7 @@ class UpdateOverlay(
                 progressWrap.visibility = View.VISIBLE
                 progressBar.setFillColor(Ui.BEE)
                 progressBar.set(p.progress * 0.9f, animate = false)
-                progressL.text = p.message.ifEmpty { "下载中 ${(p.progress * 100).toInt()}%" }
+                progressL.text = p.message.ifEmpty { s(R.string.update_downloading_pct, (p.progress * 100).toInt()) }
                 val totalStr = if (p.totalBytes > 0) "${mb(p.doneBytes)} / ${mb(p.totalBytes)}" else mb(p.doneBytes)
                 val spdStr = if (p.speedBps > 1) " · ${mb(p.speedBps.toLong())}/s" else ""
                 progressR.text = totalStr + spdStr
@@ -402,20 +403,20 @@ class UpdateOverlay(
                 progressWrap.visibility = View.VISIBLE
                 progressBar.setFillColor(Ui.GREEN)
                 progressBar.set(1f, animate = true)
-                progressL.text = "更新已完成"
+                progressL.text = s(R.string.update_completed)
                 progressR.text = ""
             }
             UpdateStage.CANCELLED -> {
                 progressWrap.visibility = View.GONE
-                a.toast("已取消下载")
+                a.toast(s(R.string.update_cancelled))
             }
             UpdateStage.FAILED -> {
                 progressBar.setFillColor(Ui.RED)
                 errorBox.visibility = View.VISIBLE
-                errorTitle.text = p.message.ifEmpty { "更新失败，请重试" }
+                errorTitle.text = p.message.ifEmpty { s(R.string.update_failed) }
                 errorSub.text = buildString {
-                    if (!p.errorCode.isNullOrEmpty()) append("诊断码 ${p.errorCode} · ")
-                    append("如多次失败，可检查网络或存储空间后重试")
+                    if (!p.errorCode.isNullOrEmpty()) append(s(R.string.update_diag_prefix, p.errorCode))
+                    append(s(R.string.update_diag_retry))
                 }
                 if (p.errorCode == "E-UNKNOWN-SOURCES") {
                     awaitingPermission = true
@@ -433,7 +434,7 @@ class UpdateOverlay(
         if (allowSkip) {
             if (skipChecked) {
                 UpdateManager.skipVersion(info.versionCode)
-                a.toast("已跳过 v${info.versionName.ifEmpty { info.versionCode.toString() }}，可在「设置 › 版本更新」随时手动更新", 3600)
+                a.toast(s(R.string.update_skipped_toast, info.versionName.ifEmpty { info.versionCode.toString() }), 3600)
             } else if (manual && UpdateManager.isSkipped(info)) {
                 UpdateManager.clearSkippedVersion()
             }
@@ -448,7 +449,7 @@ class UpdateOverlay(
 
     override fun onBack(): Boolean {
         if (stage == UpdateStage.VERIFYING || stage == UpdateStage.INSTALLING_ADB || stage == UpdateStage.INSTALLING_SYSTEM) {
-            a.toast("正在安装更新，请稍候…")
+            a.toast(s(R.string.update_installing_wait))
             return true
         }
         if (stage == UpdateStage.DOWNLOADING) {
@@ -461,7 +462,7 @@ class UpdateOverlay(
                 exitApp()
             } else {
                 exitArmedAt = now
-                a.toast("当前为强制更新，请更新后使用；再按一次返回键退出应用", 2600)
+                a.toast(s(R.string.update_force_back_toast), 2600)
             }
             return true
         }
@@ -473,10 +474,10 @@ class UpdateOverlay(
         if (!awaitingPermission) return
         if (canSelfUpdateNow()) {
             awaitingPermission = false
-            a.toast("已获得安装权限，开始更新 TVBee助手…")
+            a.toast(s(R.string.update_perm_granted_toast))
             startUpdate()
         } else {
-            a.toast("尚未开启安装权限，请在系统设置中允许 TVBee助手 安装应用", 3800)
+            a.toast(s(R.string.update_perm_still_off_toast), 3800)
         }
     }
 

@@ -9,7 +9,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import app.tvbee.MainActivity
 import app.tvbee.Overlay
+import app.tvbee.R
 import app.tvbee.Tab
+import app.tvbee.s
 import app.tvbee.install.InstallManager
 import app.tvbee.install.Task
 import app.tvbee.net.Api
@@ -64,15 +66,15 @@ class PushSheet(a: MainActivity, private val ev: JSONObject) : Overlay(a) {
         countdownBar.set(1f, false)
         sheet.addView(countdownBar, lp(-1, u(6)).apply { bottomMargin = u(24) })
 
-        sheet.addView(a.label("收到推送", 21, Ui.TER, W.MED))
-        val name = from.optString("name", "一台手机")
+        sheet.addView(a.label(s(R.string.push_sheet_eyebrow), 21, Ui.TER, W.MED))
+        val name = from.optString("name", s(R.string.push_sheet_default_phone))
         sheet.addView(a.hbox(18).apply {
             addView(a.label(name.take(1), 28, Ui.INK, W.BOLD).apply {
                 gravity = Gravity.CENTER; background = Ui.oval(Ui.BEE)
             }, lp(u(64), u(64)))
             addView(a.vbox(4).apply {
                 addView(a.label(name, 31, Ui.INK, W.MED))
-                addView(a.label("请求在这台电视上安装应用 · 刚刚", 20, Ui.SUB))
+                addView(a.label(s(R.string.push_sheet_request), 20, Ui.SUB))
             })
         }, lp().apply { topMargin = u(18) })
 
@@ -88,9 +90,9 @@ class PushSheet(a: MainActivity, private val ev: JSONObject) : Overlay(a) {
             addView(iv, lp(u(82), u(82)))
             addView(a.vbox(6).apply {
                 addView(a.label(app.name, 28, Ui.INK, W.MED))
-                addView(a.label("${mb(app.size)} · ${if (app.temp) "手机上传的安装包" else "应用库正式版 v${app.versionName}"}", 20, Ui.SUB).tnum())
+                addView(a.label("${mb(app.size)} · ${if (app.temp) s(R.string.push_sheet_temp_apk) else s(R.string.push_sheet_lib_apk, app.versionName)}", 20, Ui.SUB).tnum())
                 addView(a.label(
-                    if (app.temp) "! 未经人工审核，安装前核对完整性与签名" else "✓ 已通过人工审核与签名校验",
+                    if (app.temp) s(R.string.push_sheet_unreviewed) else s(R.string.push_sheet_reviewed),
                     19, if (app.temp) Ui.BEE_DEEP else Ui.GREEN, W.MED
                 ))
             }, lp(0, -2, 1f))
@@ -98,7 +100,7 @@ class PushSheet(a: MainActivity, private val ev: JSONObject) : Overlay(a) {
 
         // Trust switch placed BEFORE action buttons so users actually see & toggle it before confirming
         val sw = SwitchView(a)
-        val swText = a.label("以后信任「$name」，推送免确认直接装", 22, Ui.INK, W.MED)
+        val swText = a.label(s(R.string.push_sheet_trust_toggle, name), 22, Ui.INK, W.MED)
         sheet.addView(a.hbox(16).apply {
             setPadding(u(20), u(14), u(20), u(14))
             addView(swText, lp(0, -2, 1f)); addView(sw, lp(u(76), u(44)))
@@ -107,13 +109,13 @@ class PushSheet(a: MainActivity, private val ev: JSONObject) : Overlay(a) {
         }, lp(-1, -2).apply { topMargin = u(22) })
 
         // Primary & Secondary actions in a balanced horizontal row
-        val primaryText = a.label("✓  接收并安装", 26, Ui.INK, W.BOLD)
+        val primaryText = a.label(s(R.string.push_sheet_accept), 26, Ui.INK, W.BOLD)
         acceptBtn = a.hbox().apply {
             gravity = Gravity.CENTER; addView(primaryText)
             look(Looks.primary(22, 1.05f))
             setOnClickListener { respond("accept") }
         }
-        val rejectText = a.label("拒绝", 25, Ui.INK, W.MED)
+        val rejectText = a.label(s(R.string.push_sheet_reject), 25, Ui.INK, W.MED)
         val rejectBtn = a.hbox().apply {
             gravity = Gravity.CENTER; addView(rejectText)
             look(Looks.onWhite(22, Ui.FILL, 1.04f, rejectText.inverts(Ui.INK, Ui.ON_INK)))
@@ -127,7 +129,7 @@ class PushSheet(a: MainActivity, private val ev: JSONObject) : Overlay(a) {
 
         // Destructive block button clearly separated below to prevent accidental blocking by elders
         sheet.addView(View(a).apply { setBackgroundColor(Ui.LINE) }, lp(-1, 1).apply { topMargin = u(20); bottomMargin = u(10) })
-        val blockText = a.label("拒绝并拉黑此设备（可在「推送」页解除）", 21, Ui.RED, W.MED)
+        val blockText = a.label(s(R.string.push_sheet_block), 21, Ui.RED, W.MED)
         val blockBtn = a.hbox().apply {
             gravity = Gravity.CENTER; addView(blockText)
             look(Looks.danger(18, 0, 1.03f, blockText.inverts(Ui.RED, Ui.WHITE)))
@@ -149,7 +151,7 @@ class PushSheet(a: MainActivity, private val ev: JSONObject) : Overlay(a) {
 
     private fun startCountdown() {
         countdownBar.set(left / 60f, animate = left < 60)
-        countdown.text = "$left 秒内无操作将移至「推送」页的待接收，绝不会自动安装"
+        countdown.text = s(R.string.push_sheet_countdown, left)
         tick = Async.later(1000) {
             left--
             if (left <= 0) respond("later") else startCountdown()
@@ -166,16 +168,16 @@ class PushSheet(a: MainActivity, private val ev: JSONObject) : Overlay(a) {
         when (action) {
             "accept" -> {
                 enqueue(a, ev, show = true)
-                if (trust) { a.toast("已信任「${from.optString("name")}」，以后推送会直接安装"); Async.later(600) { a.registerTv() } }
+                if (trust) { a.toast(s(R.string.push_sheet_trusted_toast, from.optString("name"))); Async.later(600) { a.registerTv() } }
             }
             "block" -> {
-                a.toast("已拉黑「${from.optString("name")}」，可在「推送」页随时解除")
+                a.toast(s(R.string.push_sheet_blocked_toast, from.optString("name")))
                 Async.later(500) { a.registerTv() }
             }
-            "reject" -> a.toast("已拒绝这次推送")
+            "reject" -> a.toast(s(R.string.push_sheet_rejected_toast))
             "later" -> {
                 a.deferred += ev
-                a.toast("已移至「推送」页待接收")
+                a.toast(s(R.string.push_sheet_later_toast))
                 (a.pages[Tab.PUSH] as? PushPage)?.render()
                 a.refreshBadges()
             }
@@ -185,8 +187,8 @@ class PushSheet(a: MainActivity, private val ev: JSONObject) : Overlay(a) {
     companion object {
         private fun enqueue(a: MainActivity, ev: JSONObject, show: Boolean = false) {
             val app = AppInfo.from(ev.getJSONObject("app"))
-            val who = ev.optJSONObject("from")?.optString("name") ?: "手机"
-            a.install(listOf(Task(app, null, app.name, "来自「$who」的推送", pushId = ev.optString("id"))), show)
+            val who = ev.optJSONObject("from")?.optString("name") ?: s(R.string.push_sheet_default_phone_short)
+            a.install(listOf(Task(app, null, app.name, s(R.string.push_source_from, who), pushId = ev.optString("id"))), show)
         }
         /** Trusted devices skip the confirmation sheet. */
         fun accept(a: MainActivity, ev: JSONObject, trust: Boolean, show: Boolean = false) {

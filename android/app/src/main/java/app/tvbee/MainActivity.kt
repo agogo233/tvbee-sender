@@ -76,8 +76,10 @@ abstract class Overlay(val a: MainActivity) {
     open fun onResume() {}
 }
 
-enum class Tab(val title: String) {
-    CODE("口令"), SEARCH("查询"), PUSH("推送"), ESSENTIALS("装机必备"), APPS("我的应用"), SETTINGS("设置")
+enum class Tab(val titleRes: Int) {
+    CODE(R.string.tab_code), SEARCH(R.string.tab_search), PUSH(R.string.tab_push),
+    ESSENTIALS(R.string.tab_essentials), APPS(R.string.tab_apps), SETTINGS(R.string.tab_settings);
+    val title: String get() = s(titleRes)
 }
 
 class MainActivity : Activity() {
@@ -230,13 +232,13 @@ class MainActivity : Activity() {
 
     /** Rebuilds the screen in the other palette when the setting or the clock says so. */
     fun applyThemeIfChanged(reason: String? = null) {
-        if (Prefs.nightNow() == Ui.dark) { reason?.let { toast("外观：$it") }; (pages[Tab.SETTINGS] as? SettingsPage)?.onShow(); return }
+        if (Prefs.nightNow() == Ui.dark) { reason?.let { toast(s(R.string.toast_theme_applied, it)) }; (pages[Tab.SETTINGS] as? SettingsPage)?.onShow(); return }
         if (overlays.isNotEmpty() && reason == null) return
         intent.putExtra("tab", current.name)
         intent.putExtra("skipSplash", true)
         intent.putExtra("themeRecreate", true)
         (pages[Tab.SETTINGS] as? SettingsPage)?.let { if (current == Tab.SETTINGS) intent.putExtra("cat", it.categoryName) }
-        reason?.let { intent.putExtra("toast", "外观：$it") }
+        reason?.let { intent.putExtra("toast", s(R.string.toast_theme_applied, it)) }
         recreate()
     }
 
@@ -272,7 +274,7 @@ class MainActivity : Activity() {
             }, lp(u(42), u(42)))
             addView(hbox(5, Gravity.CENTER_VERTICAL).apply {
                 addView(label(brandWordmark, 28, Ui.INK, W.BOLD, -0.025f))
-                addView(label("助手", 24, Ui.alpha(Ui.INK, 0xD6), W.MED, 0.01f).apply {
+                addView(label(s(R.string.brand_suffix), 24, Ui.alpha(Ui.INK, 0xD6), W.MED, 0.01f).apply {
                     translationY = Ui.uf(0.5f)
                 })
             })
@@ -590,7 +592,7 @@ class MainActivity : Activity() {
         val now = System.currentTimeMillis()
         if (now - exitArmedAt < 2200) { finish(); return }
         exitArmedAt = now
-        toast(if (InstallManager.busy()) "再按一次返回键退出，正在进行的安装会被中断" else "再按一次返回键退出 TVBee助手")
+        toast(if (InstallManager.busy()) s(R.string.toast_exit_busy) else s(R.string.toast_exit_normal))
     }
 
     // ---------------- USB hot-plug ----------------
@@ -608,9 +610,9 @@ class MainActivity : Activity() {
             refreshBadges()
             (pages[Tab.APPS] as? AppsPage)?.onUsbChanged()
             if (mounted && usbApkCount > 0) {
-                toast("已接入 U 盘 · 发现 $usbApkCount 个安装包，可到「我的应用 › 本地安装包」查看", 4500)
+                toast(s(R.string.toast_usb_found, usbApkCount), 4500)
             } else if (mounted) {
-                toast("已接入 U 盘，未在根目录或 TVBee 文件夹找到 .apk")
+                toast(s(R.string.toast_usb_empty))
             }
         }
     }
@@ -641,7 +643,7 @@ class MainActivity : Activity() {
         pages[current]?.onShow()
         overlays.lastOrNull()?.onResume()
         InstallManager.probeAdb()
-        InstallManager.resumeBlocked().let { n -> if (n > 0) { toast("已获得安装权限，继续安装 $n 个应用"); openInstalls() } }
+        InstallManager.resumeBlocked().let { n -> if (n > 0) { toast(s(R.string.toast_perm_resumed, n)); openInstalls() } }
         startPush()
         intent.getStringExtra("toast")?.let { intent.removeExtra("toast"); Async.later(400) { toast(it) } }
         Async.later(300) { applyThemeIfChanged() }
@@ -741,7 +743,7 @@ class MainActivity : Activity() {
         Umeng.event("push_received", mapOf("trusted" to o.optBoolean("trusted")))
         if (o.optBoolean("trusted")) {
             PushSheet.accept(this, o, trust = false)
-            toast("「${o.optJSONObject("from")?.optString("name")}」推送了 ${o.optJSONObject("app")?.optString("name")}，正在安装")
+            toast(s(R.string.toast_push_installing, o.optJSONObject("from")?.optString("name").orEmpty(), o.optJSONObject("app")?.optString("name").orEmpty()))
             return
         }
         open(PushSheet(this, o))

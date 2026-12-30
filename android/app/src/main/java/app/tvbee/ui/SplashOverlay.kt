@@ -19,6 +19,8 @@ import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
+import app.tvbee.R
+import app.tvbee.s
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -66,13 +68,13 @@ class SplashOverlay(context: Context, private val onFinished: () -> Unit) : Fram
             alpha = 0f
             translationX = -Ui.uf(22)
             addView(context.label(wordmark, 54, Ui.INK, W.BOLD, -0.025f))
-            addView(context.label("助手", 44, Ui.alpha(Ui.INK, 0xD6), W.MED, 0.01f).apply {
+            addView(context.label(s(R.string.brand_suffix), 44, Ui.alpha(Ui.INK, 0xD6), W.MED, 0.01f).apply {
                 translationY = Ui.uf(1)
             })
         }
 
         sloganView = context.label(
-            "蜂速直传，大屏秒装",
+            s(R.string.splash_slogan),
             24,
             Ui.alpha(Ui.INK, if (Ui.dark) 0x9E else 0x96),
             W.REG,

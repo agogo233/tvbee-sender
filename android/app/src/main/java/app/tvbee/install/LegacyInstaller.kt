@@ -8,7 +8,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import app.tvbee.R
 import app.tvbee.net.Pm
+import app.tvbee.s
 import java.io.File
 
 /**
@@ -42,7 +44,7 @@ object LegacyInstaller {
         try {
             val uri = if (Build.VERSION.SDK_INT >= 24) ApkFileProvider.uriFor(ctx, shared) else Uri.fromFile(shared)
             if (!launchSystemInstaller(ctx, uri)) {
-                throw IllegalStateException("无法启动系统安装界面，请检查电视是否禁用了系统安装器")
+                throw IllegalStateException(s(R.string.legacy_err_launch))
             }
             val started = SystemClock.elapsedRealtime()
             val launchedAt = System.currentTimeMillis()
@@ -63,10 +65,10 @@ object LegacyInstaller {
                 // Back in TVBee for a few seconds and still not installed: the person cancelled.
                 // Allow a 6s grace window for slower TV ROMs finishing dexopt after dismissing the dialog.
                 if (resumedAt > launchedAt + 1500 && System.currentTimeMillis() - resumedAt > 6000) {
-                    throw IllegalStateException("在系统安装确认里选择了取消")
+                    throw IllegalStateException(s(R.string.sys_err_user_cancelled))
                 }
             }
-            throw IllegalStateException("等待安装确认超时")
+            throw IllegalStateException(s(R.string.sys_err_confirm_timeout))
         } finally {
             shared.delete()
         }

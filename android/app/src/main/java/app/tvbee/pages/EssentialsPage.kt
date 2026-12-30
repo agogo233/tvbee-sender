@@ -16,6 +16,8 @@ import androidx.leanback.widget.VerticalGridView
 import androidx.recyclerview.widget.RecyclerView
 import app.tvbee.MainActivity
 import app.tvbee.Page
+import app.tvbee.R
+import app.tvbee.s
 import app.tvbee.net.Api
 import app.tvbee.net.AppInfo
 import app.tvbee.net.Async
@@ -94,8 +96,8 @@ class EssentialsPage(a: MainActivity) : Page(a) {
         val header = a.hbox(22).apply {
             gravity = Gravity.BOTTOM
             setPadding(u(Ui.MX), 0, u(Ui.MX), 0)
-            addView(a.label("装机必备", 52, Ui.INK, W.LIGHT))
-            addView(a.label("官方渠道下载 · 人工审核 · 每个应用都有口令", 22, Ui.TER))
+            addView(a.label(s(R.string.tab_essentials), 52, Ui.INK, W.LIGHT))
+            addView(a.label(s(R.string.essentials_subtitle), 22, Ui.TER))
         }
 
         val scrollTop = u(262)
@@ -136,7 +138,7 @@ class EssentialsPage(a: MainActivity) : Page(a) {
         stateBox.removeAllViews(); stateFirstFocus = null
         stateBox.addView(a.hbox(20).apply {
             addView(HoneycombLoader(a))
-            addView(a.label("正在加载精选应用…", 26, Ui.SUB, W.MED))
+            addView(a.label(s(R.string.essentials_loading), 26, Ui.SUB, W.MED))
         })
     }
 
@@ -225,9 +227,9 @@ class EssentialsPage(a: MainActivity) : Page(a) {
                 verticalGrid.visibility = View.GONE
                 stateBox.visibility = View.VISIBLE
                 stateBox.removeAllViews(); stateFirstFocus = null
-                stateBox.addView(a.label(e.message ?: "加载失败", 30, Ui.INK, W.MED))
-                stateBox.addView(a.label("请检查网络连接后重试", 22, Ui.SUB), lp().apply { topMargin = u(10) })
-                val retry = a.label("重新加载", 23, Ui.INK, W.MED).apply {
+                stateBox.addView(a.label(e.message ?: s(R.string.essentials_load_failed), 30, Ui.INK, W.MED))
+                stateBox.addView(a.label(s(R.string.essentials_check_net), 22, Ui.SUB), lp().apply { topMargin = u(10) })
+                val retry = a.label(s(R.string.essentials_reload), 23, Ui.INK, W.MED).apply {
                     setPadding(u(30), u(15), u(30), u(15))
                     look(Looks.primary(999, 1.07f))
                     setOnClickListener { load() }
@@ -246,16 +248,16 @@ class EssentialsPage(a: MainActivity) : Page(a) {
         val heroCode = j.optJSONObject("hero")?.optString("code")
         val scenes = j.optJSONArray("collections").objects().filter { it.optString("code") != heroCode }
         if (scenes.isNotEmpty()) {
-            rows += RowModel.Scenes("场景合集", "一个口令装好一整套", scenes)
+            rows += RowModel.Scenes(s(R.string.essentials_scenes_title), s(R.string.essentials_scenes_note), scenes)
         }
         val rankApps = j.optJSONArray("rank").objects().mapNotNull { it.optJSONArray("apps").apps().firstOrNull() }
         if (rankApps.isNotEmpty()) {
-            rows += RowModel.Rank("热门榜", "按 TVBee 用户的实际安装排序", rankApps)
+            rows += RowModel.Rank(s(R.string.essentials_rank_title), s(R.string.essentials_rank_note), rankApps)
         }
-        for (s in j.optJSONArray("sections").objects()) {
-            val list = s.optJSONArray("apps").apps()
+        for (sec in j.optJSONArray("sections").objects()) {
+            val list = sec.optJSONArray("apps").apps()
             if (list.isNotEmpty()) {
-                rows += RowModel.Section(s.optString("title"), "${list.size} 个", list)
+                rows += RowModel.Section(sec.optString("title"), s(R.string.result_count_unit, list.size), list)
             }
         }
 
@@ -273,29 +275,29 @@ class EssentialsPage(a: MainActivity) : Page(a) {
 
     private fun open(code: String) {
         Async.run({ Api.get("/api/code/$code") }) { r ->
-            r.onSuccess { a.open(ResultOverlay(a, it, "装机必备")) }
-            r.onFailure { a.toast(it.message ?: "打开失败") }
+            r.onSuccess { a.open(ResultOverlay(a, it, s(R.string.tab_essentials))) }
+            r.onFailure { a.toast(it.message ?: s(R.string.search_open_failed)) }
         }
     }
 
     private fun totalSize(list: List<AppInfo>): String {
         val known = list.filter { it.size > 0 }
-        return if (known.size == list.size && known.isNotEmpty()) mb(known.sumOf { it.size }) else "官方渠道"
+        return if (known.size == list.size && known.isNotEmpty()) mb(known.sumOf { it.size }) else s(R.string.essentials_channel_official)
     }
 
     private fun bindCollectionChip(list: List<AppInfo>, chip: TextView) {
-        val done = list.count { Pm.state(it).let { s -> s == Installed.SAME || s == Installed.NEWER } }
+        val done = list.count { Pm.state(it).let { st -> st == Installed.SAME || st == Installed.NEWER } }
         when {
-            done == list.size && list.isNotEmpty() -> { chip.text = "✓ 已全部安装"; chip.tint(Ui.GREEN) }
-            done > 0 -> { chip.text = "已装 $done / ${list.size}"; chip.tint(Ui.SUB) }
-            else -> { chip.text = "一键全装"; chip.tint(Ui.BEE_DEEP) }
+            done == list.size && list.isNotEmpty() -> { chip.text = s(R.string.essentials_all_installed); chip.tint(Ui.GREEN) }
+            done > 0 -> { chip.text = s(R.string.essentials_partial_installed, done, list.size); chip.tint(Ui.SUB) }
+            else -> { chip.text = s(R.string.essentials_install_all_chip); chip.tint(Ui.BEE_DEEP) }
         }
     }
 
     private fun bindAppStatus(app: AppInfo, status: TextView) {
         when (Pm.state(app)) {
-            Installed.SAME, Installed.NEWER -> { status.text = "✓ 已安装"; status.tint(Ui.GREEN) }
-            Installed.OLDER -> { status.text = "↻ 可更新"; status.tint(Ui.BEE_DEEP) }
+            Installed.SAME, Installed.NEWER -> { status.text = s(R.string.result_state_installed); status.tint(Ui.GREEN) }
+            Installed.OLDER -> { status.text = s(R.string.result_state_updatable); status.tint(Ui.BEE_DEEP) }
             Installed.NONE -> { status.text = app.origin; status.tint(Ui.TER) }
         }
     }
@@ -435,8 +437,8 @@ class EssentialsPage(a: MainActivity) : Page(a) {
                 setPadding(u(56), u(48), u(56), u(48)); clipChildren = false
                 addView(a.vbox(0).apply {
                     addView(a.hbox(14).apply {
-                        addView(a.label("本周推荐", 21, Ui.ON_BEE, W.MED).apply { background = Ui.round(Ui.BEE, 999); setPadding(u(16), u(6), u(16), u(6)) })
-                        addView(a.label("口令", 22, Ui.SUB))
+                        addView(a.label(s(R.string.essentials_featured_badge), 21, Ui.ON_BEE, W.MED).apply { background = Ui.round(Ui.BEE, 999); setPadding(u(16), u(6), u(16), u(6)) })
+                        addView(a.label(s(R.string.result_chip_code), 22, Ui.SUB))
                         addView(codeLabel)
                     })
                     addView(nameLabel, lp().apply { topMargin = u(22) })
@@ -493,8 +495,8 @@ class EssentialsPage(a: MainActivity) : Page(a) {
                     h.boundCode = m.json.optString("code")
                     h.codeLabel.text = h.boundCode
                     h.nameLabel.text = m.json.optString("name")
-                    h.taglineLabel.text = m.json.optString("tagline").ifEmpty { "${m.apps.size} 个应用，一次装好" }
-                    h.metaLabel.text = "${m.apps.size} 个应用 · ${totalSize(m.apps)} · ${m.json.optString("creator")}整理"
+                    h.taglineLabel.text = m.json.optString("tagline").ifEmpty { s(R.string.essentials_hero_tagline_default, m.apps.size) }
+                    h.metaLabel.text = s(R.string.essentials_hero_meta, m.apps.size, totalSize(m.apps), m.json.optString("creator"))
                     bindCollectionChip(m.apps, h.chip)
                     h.iconViews.forEachIndexed { idx, iv ->
                         val app = m.apps.getOrNull(idx)
@@ -594,7 +596,7 @@ class EssentialsPage(a: MainActivity) : Page(a) {
             holder.boundApps = list
             holder.codeLabel.text = holder.boundCode
             holder.nameLabel.text = c.optString("name")
-            holder.taglineLabel.text = c.optString("tagline").ifEmpty { "由「${c.optString("creator")}」整理" }
+            holder.taglineLabel.text = c.optString("tagline").ifEmpty { s(R.string.essentials_scene_tagline_default, c.optString("creator")) }
             bindCollectionChip(list, holder.chip)
             holder.icons.forEachIndexed { idx, iv ->
                 val app = list.getOrNull(idx)
@@ -660,7 +662,7 @@ class EssentialsPage(a: MainActivity) : Page(a) {
             holder.numLabel.tint(if (n <= 3) Ui.BEE_DEEP else Ui.TER)
             loadIconInto(holder.iv, app)
             holder.nameLabel.text = app.name
-            holder.codeLabel.text = "口令 ${app.code}"
+            holder.codeLabel.text = s(R.string.essentials_code_prefix, app.code ?: "")
         }
     }
 
@@ -689,7 +691,7 @@ class EssentialsPage(a: MainActivity) : Page(a) {
                 maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.24f)
             }
             val statusLabel = a.label("", 19, Ui.TER).tnum()
-            val hint = a.label("OK 查看", 19, Ui.BEE_DEEP, W.MED).apply { alpha = 0f }
+            val hint = a.label(s(R.string.essentials_ok_view), 19, Ui.BEE_DEEP, W.MED).apply { alpha = 0f }
             val card = a.vbox().apply {
                 layoutParams = ViewGroup.LayoutParams(u(CARD_W), u(250))
                 setPadding(u(26), u(24), u(26), u(22))
@@ -715,8 +717,8 @@ class EssentialsPage(a: MainActivity) : Page(a) {
             holder.boundApp = app
             loadIconInto(holder.iv, app)
             holder.nameLabel.text = app.name
-            holder.codeLabel.text = "口令 ${app.code}"
-            holder.descLabel.text = app.desc.ifEmpty { "已通过人工审核的电视端应用" }
+            holder.codeLabel.text = s(R.string.essentials_code_prefix, app.code ?: "")
+            holder.descLabel.text = app.desc.ifEmpty { s(R.string.essentials_desc_default) }
             bindAppStatus(app, holder.statusLabel)
         }
 

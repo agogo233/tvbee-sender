@@ -7,7 +7,9 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.os.SystemClock
+import app.tvbee.R
 import app.tvbee.net.Pm
+import app.tvbee.s
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -32,10 +34,10 @@ class InstallResultReceiver : BroadcastReceiver() {
                     SystemInstaller.markConfirmationShown(sid)
                 } catch (e: Exception) {
                     android.util.Log.w("TVBee", "Failed to launch PackageInstaller confirmation UI", e)
-                    SystemInstaller.finish(sid, PackageInstaller.STATUS_FAILURE, "无法打开系统安装确认")
+                    SystemInstaller.finish(sid, PackageInstaller.STATUS_FAILURE, s(R.string.sys_err_no_confirm_ui))
                 }
             } else {
-                SystemInstaller.finish(sid, PackageInstaller.STATUS_FAILURE, "系统未返回安装确认页面")
+                SystemInstaller.finish(sid, PackageInstaller.STATUS_FAILURE, s(R.string.sys_err_no_confirm_intent))
             }
             return
         }
@@ -48,6 +50,7 @@ class SystemInstallerException(
     message: String,
     val retryWithLegacy: Boolean = false,
     val isVendorBlocked: Boolean = false,
+    val isSignConflict: Boolean = false,
 ) : IllegalStateException(message)
 
 object SystemInstaller {
@@ -92,7 +95,7 @@ object SystemInstaller {
             android.util.Log.w("TVBee", "PackageInstaller.createSession failed", e)
             val blocked = InstallerCompat.isVendorBlockedError(e)
             throw SystemInstallerException(
-                if (blocked) "系统拦截了直接安装会话，正在切换到系统安装界面" else "系统安装会话创建失败",
+                if (blocked) s(R.string.sys_err_blocked_fallback) else s(R.string.sys_err_session_create),
                 retryWithLegacy = true,
                 isVendorBlocked = blocked,
             )
@@ -128,7 +131,7 @@ object SystemInstaller {
                 val confirmAt = wait.confirmationAt
                 if (confirmAt == 0L && elapsed >= HANDOFF_TIMEOUT_MS) {
                     abandonQuietly(pi, sid)
-                    throw SystemInstallerException("系统安装器未响应，正在切换到系统安装界面", retryWithLegacy = true)
+                    throw SystemInstallerException(s(R.string.sys_err_handoff_timeout), retryWithLegacy = true)
                 }
                 if (confirmAt > 0L) {
                     val resumedAt = LegacyInstaller.resumedAt
@@ -137,12 +140,12 @@ object SystemInstaller {
                         val installedNow = p != null && (initialInfo == null || Pm.versionOf(p) > initialVer || p.lastUpdateTime > initialUpdatedAt)
                         if (installedNow) return
                         abandonQuietly(pi, sid)
-                        throw SystemInstallerException("在系统安装确认里选择了取消", retryWithLegacy = false)
+                        throw SystemInstallerException(s(R.string.sys_err_user_cancelled), retryWithLegacy = false)
                     }
                 }
                 if (elapsed >= TOTAL_TIMEOUT_MS) {
                     abandonQuietly(pi, sid)
-                    throw SystemInstallerException("等待安装确认超时", retryWithLegacy = false)
+                    throw SystemInstallerException(s(R.string.sys_err_confirm_timeout), retryWithLegacy = false)
                 }
             }
 
@@ -152,6 +155,7 @@ object SystemInstaller {
                     failure.message,
                     retryWithLegacy = failure.retryWithLegacy,
                     isVendorBlocked = failure.isVendorBlocked,
+                    isSignConflict = failure.isSignConflict,
                 )
             }
         } catch (e: SystemInstallerException) {
@@ -160,7 +164,7 @@ object SystemInstaller {
             if (e is Error && e !is OutOfMemoryError) throw e
             android.util.Log.w("TVBee", "PackageInstaller session error", e)
             val blocked = InstallerCompat.isVendorBlockedError(e)
-            throw SystemInstallerException(e.message ?: "系统安装会话异常", retryWithLegacy = true, isVendorBlocked = blocked)
+            throw SystemInstallerException(e.message ?: s(R.string.sys_err_session_exception), retryWithLegacy = true, isVendorBlocked = blocked)
         } finally {
             if (!committed) abandonQuietly(pi, sid)
             waits.remove(sid)
@@ -171,11 +175,14 @@ object SystemInstaller {
         val message: String,
         val retryWithLegacy: Boolean,
         val isVendorBlocked: Boolean,
+        val isSignConflict: Boolean = false,
     )
 
     internal fun classifyFailure(status: Int, raw: String?): FailureDecision {
         val blocked = status == PackageInstaller.STATUS_FAILURE_BLOCKED ||
             InstallerCompat.isVendorBlockedMessage(raw)
+        val signConflict = status == PackageInstaller.STATUS_FAILURE_CONFLICT ||
+            (raw != null && (raw.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") || raw.contains("signatures do not match", true)))
         val fatal = when (status) {
             PackageInstaller.STATUS_FAILURE_ABORTED,
             PackageInstaller.STATUS_FAILURE_CONFLICT,
@@ -195,25 +202,25 @@ object SystemInstaller {
             )
         }
         val message = when (status) {
-            PackageInstaller.STATUS_FAILURE_ABORTED -> "在系统安装确认里选择了取消"
-            PackageInstaller.STATUS_FAILURE_BLOCKED -> "系统拦截了直接安装，正在切换到系统安装界面"
+            PackageInstaller.STATUS_FAILURE_ABORTED -> s(R.string.sys_err_user_cancelled).ifEmpty { "cancelled" }
+            PackageInstaller.STATUS_FAILURE_BLOCKED -> s(R.string.sys_err_blocked_fallback).ifEmpty { "blocked" }
             else -> readable(raw)
         }
-        return FailureDecision(message, retryWithLegacy = !fatal, isVendorBlocked = blocked)
+        return FailureDecision(message, retryWithLegacy = !fatal, isVendorBlocked = blocked, isSignConflict = signConflict)
     }
 
     fun readable(msg: String?): String {
-        val m = msg ?: return "系统安装器没有完成安装"
+        val m = msg ?: return s(R.string.sys_err_not_completed)
         return when {
-            m.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") || m.contains("signatures do not match", true) -> "签名与已安装版本不一致，需要先卸载旧版"
-            m.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE") -> "存储空间不足"
-            m.contains("INSTALL_FAILED_VERSION_DOWNGRADE") -> "已安装更新的版本，不能降级"
-            m.contains("INSTALL_FAILED_NO_MATCHING_ABIS") -> "这台设备的处理器不支持这个应用"
-            m.contains("INSTALL_FAILED_OLDER_SDK") -> "系统版本太低"
-            m.contains("INSTALL_FAILED_DEPRECATED_SDK_VERSION") -> "安装包目标系统过旧，需开启本机 ADB 安装"
-            m.contains("INSTALL_PARSE_FAILED") -> "安装包已损坏"
-            m.contains("aborted", true) || m.contains("User rejected", true) -> "在系统安装确认里选择了取消"
-            else -> "系统安装失败：$m"
+            m.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") || m.contains("signatures do not match", true) -> s(R.string.pm_err_sign)
+            m.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE") -> s(R.string.pm_err_space)
+            m.contains("INSTALL_FAILED_VERSION_DOWNGRADE") -> s(R.string.sys_err_downgrade)
+            m.contains("INSTALL_FAILED_NO_MATCHING_ABIS") -> s(R.string.sys_err_abi)
+            m.contains("INSTALL_FAILED_OLDER_SDK") -> s(R.string.sys_err_older_sdk)
+            m.contains("INSTALL_FAILED_DEPRECATED_SDK_VERSION") -> s(R.string.sys_err_deprecated_sdk)
+            m.contains("INSTALL_PARSE_FAILED") -> s(R.string.sys_err_parse)
+            m.contains("aborted", true) || m.contains("User rejected", true) -> s(R.string.sys_err_user_cancelled)
+            else -> s(R.string.sys_err_generic, m)
         }
     }
 }

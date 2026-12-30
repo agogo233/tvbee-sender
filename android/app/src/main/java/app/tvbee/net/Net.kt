@@ -12,7 +12,9 @@ import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import app.tvbee.BuildConfig
+import app.tvbee.R
 import app.tvbee.TVBeeApp
+import app.tvbee.s
 import app.tvbee.ui.Monogram
 import org.json.JSONArray
 import org.json.JSONObject
@@ -111,7 +113,7 @@ object Prefs {
         get() = sp.getBoolean("pushEnabled", true)
         set(v) = sp.edit().putBoolean("pushEnabled", v).apply()
     var tvName: String
-        get() = sp.getString("tvName", null) ?: "客厅电视"
+        get() = sp.getString("tvName", null) ?: s(R.string.default_tv_name)
         set(v) = sp.edit().putString("tvName", v).apply()
     /** Standard update (level 2): versionCode the user explicitly chose to skip auto-popup for. */
     var skippedUpdateVersionCode: Long
@@ -147,7 +149,7 @@ data class AppInfo(
 ) {
     val official get() = source == "official"
     /** Who the package comes from, in a few words, e.g. "腾讯官方渠道". */
-    val origin get() = if (official) "${vendor.ifEmpty { "开发者" }}官方渠道" else "TVBee 应用库"
+    val origin get() = if (official) s(R.string.origin_official, vendor.ifEmpty { s(R.string.origin_developer) }) else s(R.string.origin_library)
 
     companion object {
         fun from(o: JSONObject) = AppInfo(
@@ -187,8 +189,8 @@ object Pm {
         return when { v == app.versionCode -> Installed.SAME; v < app.versionCode -> Installed.OLDER; else -> Installed.NEWER }
     }
     fun compatible(app: AppInfo): String? {
-        if (app.minSdk > Build.VERSION.SDK_INT) return "需要 Android ${sdkName(app.minSdk)} 或更高版本"
-        if (app.abis.isNotEmpty() && app.abis.none { it in Pm.abis }) return "这台设备的处理器（${Pm.abis.firstOrNull()}）不支持"
+        if (app.minSdk > Build.VERSION.SDK_INT) return s(R.string.compat_min_sdk, sdkName(app.minSdk))
+        if (app.abis.isNotEmpty() && app.abis.none { it in Pm.abis }) return s(R.string.compat_abi, Pm.abis.firstOrNull().orEmpty())
         return null
     }
     fun appSize(ai: ApplicationInfo): Long {
@@ -200,16 +202,16 @@ object Pm {
     }
     /** Concise human-readable privacy summary from declared Android permissions. */
     fun permSummary(perms: List<String>): Pair<String, Boolean> {
-        if (perms.isEmpty()) return "零权限申请 · 极为纯净" to true
+        if (perms.isEmpty()) return s(R.string.perm_none) to true
         val notable = mutableListOf<String>()
-        if (perms.any { it.contains("ACCESS_FINE_LOCATION") || it.contains("ACCESS_COARSE_LOCATION") }) notable += "位置"
-        if (perms.any { it.contains("RECORD_AUDIO") }) notable += "麦克风"
-        if (perms.any { it.contains("CAMERA") }) notable += "摄像头"
-        if (perms.any { it.contains("RECEIVE_BOOT_COMPLETED") }) notable += "开机自启"
-        if (perms.any { it.contains("SYSTEM_ALERT_WINDOW") }) notable += "悬浮窗"
-        if (perms.any { it.contains("READ_PHONE_STATE") }) notable += "设备识别"
-        return if (notable.isEmpty()) "仅申请基础运行权限 · 无隐私敏感权限" to true
-        else "申请敏感权限：${notable.joinToString("、")}" to false
+        if (perms.any { it.contains("ACCESS_FINE_LOCATION") || it.contains("ACCESS_COARSE_LOCATION") }) notable += s(R.string.perm_location)
+        if (perms.any { it.contains("RECORD_AUDIO") }) notable += s(R.string.perm_mic)
+        if (perms.any { it.contains("CAMERA") }) notable += s(R.string.perm_camera)
+        if (perms.any { it.contains("RECEIVE_BOOT_COMPLETED") }) notable += s(R.string.perm_boot)
+        if (perms.any { it.contains("SYSTEM_ALERT_WINDOW") }) notable += s(R.string.perm_overlay)
+        if (perms.any { it.contains("READ_PHONE_STATE") }) notable += s(R.string.perm_phone)
+        return if (notable.isEmpty()) s(R.string.perm_basic) to true
+        else s(R.string.perm_sensitive, notable.joinToString(s(R.string.perm_sep))) to false
     }
     fun sdkName(sdk: Int) = mapOf(21 to "5.0", 22 to "5.1", 23 to "6", 24 to "7", 25 to "7.1", 26 to "8", 27 to "8.1", 28 to "9", 29 to "10", 30 to "11", 31 to "12", 32 to "12L", 33 to "13", 34 to "14", 35 to "15")[sdk] ?: "API $sdk"
 }
@@ -256,7 +258,7 @@ object Api {
                 if (!shouldFailover(e) || idx == pool.lastIndex) throw e
             }
         }
-        throw lastErr ?: ApiError("连不上 TVBee 服务器，请检查网络")
+        throw lastErr ?: ApiError(s(R.string.err_server_unreachable))
     }
 
     /** Opens a GET and follows redirects by hand, including https -> http hops some CDNs make (max 6). */
@@ -267,26 +269,26 @@ object Api {
             if (range > 0) c.setRequestProperty("Range", "bytes=$range-")
             val code = c.responseCode
             if (code in 300..399) {
-                val loc = c.getHeaderField("Location") ?: throw ApiError("下载地址跳转异常")
+                val loc = c.getHeaderField("Location") ?: throw ApiError(s(R.string.err_redirect_bad))
                 c.disconnect()
                 url = URL(URL(url), loc).toString()
             } else return c
         }
-        throw ApiError("下载地址跳转次数过多")
+        throw ApiError(s(R.string.err_redirect_many))
     }
 
     private fun read(c: HttpURLConnection): JSONObject {
-        val code = try { c.responseCode } catch (e: IOException) { throw ApiError("连不上 TVBee 服务器，请检查网络") }
+        val code = try { c.responseCode } catch (e: IOException) { throw ApiError(s(R.string.err_server_unreachable)) }
         val stream = if (code >= 400) c.errorStream else c.inputStream
         val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
         val obj = try { JSONObject(text.ifEmpty { "{}" }) } catch (_: Exception) { JSONObject() }
-        if (code >= 400) throw ApiError(obj.optString("error", "服务器返回 $code"), code)
+        if (code >= 400) throw ApiError(obj.optString("error", s(R.string.err_http_code, code)), code)
         return obj
     }
 
     fun get(path: String, timeout: Int = 8000): JSONObject = withFailover(path) { fullUrl ->
         val c = openUrl(fullUrl, "GET", timeout)
-        try { read(c) } catch (e: ApiError) { throw e } catch (e: IOException) { throw ApiError("网络不稳定，请重试") } finally { c.disconnect() }
+        try { read(c) } catch (e: ApiError) { throw e } catch (e: IOException) { throw ApiError(s(R.string.err_network_unstable)) } finally { c.disconnect() }
     }
 
     fun post(path: String, body: JSONObject = JSONObject(), timeout: Int = 8000): JSONObject = withFailover(path) { fullUrl ->
@@ -296,7 +298,7 @@ object Api {
             c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             read(c)
-        } catch (e: ApiError) { throw e } catch (e: IOException) { throw ApiError("网络不稳定，请重试") } finally { c.disconnect() }
+        } catch (e: ApiError) { throw e } catch (e: IOException) { throw ApiError(s(R.string.err_network_unstable)) } finally { c.disconnect() }
     }
 
     fun postQuietly(path: String, body: JSONObject) { Async.run({ runCatching { post(path, body) } }) {} }
@@ -311,10 +313,10 @@ object Api {
         if (dest.exists() && dest.length() == expected) return dest
         var have = if (part.exists()) part.length() else 0L
         if (expected <= 0 || have > expected) { part.delete(); have = 0 }
-        val c = try { openFollowing(path, 20000, have) } catch (e: ApiError) { throw e } catch (e: IOException) { throw ApiError("连不上下载服务器，请检查网络") }
+        val c = try { openFollowing(path, 20000, have) } catch (e: ApiError) { throw e } catch (e: IOException) { throw ApiError(s(R.string.err_download_unreachable)) }
         try {
             val code = c.responseCode
-            if (code >= 400) throw ApiError("下载失败（$code）")
+            if (code >= 400) throw ApiError(s(R.string.err_download_code, code))
             if (code == 200) have = 0
             val len = c.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
             val total = if (code == 206) have + len else len.takeIf { it > 0 } ?: expected
@@ -324,7 +326,7 @@ object Api {
                     var done = have
                     var last = 0L
                     while (true) {
-                        if (cancelled()) throw ApiError("已取消")
+                        if (cancelled()) throw ApiError(s(R.string.err_cancelled))
                         val n = input.read(buf); if (n < 0) break
                         out.write(buf, 0, n); done += n
                         val now = System.currentTimeMillis()
@@ -333,8 +335,8 @@ object Api {
                     onProgress(done, total)
                 }
             }
-        } catch (e: ApiError) { throw e } catch (e: IOException) { throw ApiError("下载中断，网络恢复后会从断点继续") } finally { c.disconnect() }
-        if (!part.renameTo(dest)) throw ApiError("保存安装包失败")
+        } catch (e: ApiError) { throw e } catch (e: IOException) { throw ApiError(s(R.string.err_download_interrupted)) } finally { c.disconnect() }
+        if (!part.renameTo(dest)) throw ApiError(s(R.string.err_save_apk))
         return dest
     }
 }

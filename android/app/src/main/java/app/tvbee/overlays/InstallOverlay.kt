@@ -15,6 +15,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.tvbee.MainActivity
 import app.tvbee.Overlay
+import app.tvbee.R
+import app.tvbee.s
 import app.tvbee.install.Channel
 import app.tvbee.install.InstallManager
 import app.tvbee.install.Stage
@@ -95,7 +97,7 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
     private var lastTaskIds: List<Int> = emptyList()
     private var inspectedTask: Task? = null
 
-    private val mainText = a.label("在后台继续", 23, Ui.INK, W.MED)
+    private val mainText = a.label(s(R.string.install_bg_continue), 23, Ui.INK, W.MED)
     private val mainBtn = a.hbox().apply { gravity = Gravity.CENTER; addView(mainText) }
     private val secText = a.label("", 22, Ui.SUB)
     private val secBtn = a.hbox().apply { gravity = Gravity.CENTER; addView(secText) }
@@ -106,7 +108,7 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
     private var secAction: () -> Unit = {}
 
     init {
-        root.place(a.label("‹  返回键转到后台，安装不中断", 20, Ui.TER), Ui.MX, 74)
+        root.place(a.label(s(R.string.install_back_hint), 20, Ui.TER), Ui.MX, 74)
 
         root.place(icon, Ui.MX, Ui.TOP - 40, u(180), u(180))
         root.place(a.vbox().apply {
@@ -125,7 +127,7 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
 
         // Build 4 reusable step indicators once
         val stepsRow = a.hbox(18)
-        listOf("下载安装包", "签名与完整性", "静默 / 系统安装", "自动清理").forEach { stepTitle ->
+        listOf(s(R.string.install_step_download), s(R.string.install_step_verify), s(R.string.install_step_install), s(R.string.install_step_clean)).forEach { stepTitle ->
             val rule = TopRule(Ui.LINE, u(2))
             val badge = a.label("•", 18, Ui.TER, W.MED).apply { gravity = Gravity.CENTER }
             val name = a.label(stepTitle, 21, Ui.TER, W.MED)
@@ -155,7 +157,7 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
         }
         queueCard.addView(FrameLayout(a).apply {
             setPadding(u(16), 0, u(16), 0)
-            addView(a.label("队列", 22, Ui.TER, W.MED), FrameLayout.LayoutParams(-2, -2, Gravity.START))
+            addView(a.label(s(R.string.install_queue_title), 22, Ui.TER, W.MED), FrameLayout.LayoutParams(-2, -2, Gravity.START))
             addView(qHead, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM))
         }, lp(-1, -2))
         queueCard.addView(qScroll, lp(-1, 0, 1f).apply { topMargin = u(16) })
@@ -178,7 +180,7 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
     override fun onClosed() {
         InstallManager.unlisten(listener)
         if (!InstallManager.busy()) InstallManager.clearFinished()
-        else a.toast("安装在后台继续，右上角可随时查看进度")
+        else a.toast(s(R.string.install_bg_toast))
     }
 
     private fun refresh() {
@@ -210,45 +212,45 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
 
         if (allFinished && inspectedTask == null) {
             val allOk = failed.isEmpty()
-            eyebrow.text = if (allOk) "✓ 安装完成" else "安装结束"
+            eyebrow.text = if (allOk) s(R.string.install_all_done_eyebrow) else s(R.string.install_ended_eyebrow)
             eyebrow.setTextColor(if (allOk) Ui.GREEN else Ui.RED)
             title.text = when {
-                allOk && all.size == 1 -> "${cur.title} 装好了"
-                allOk -> "全部 ${all.size} 个应用装好了"
-                else -> "装好 $doneCount 个，${failed.size} 个未成功"
+                allOk && all.size == 1 -> s(R.string.install_done_one, cur.title)
+                allOk -> s(R.string.install_done_all, all.size)
+                else -> s(R.string.install_done_partial, doneCount, failed.size)
             }
-            sub.text = if (allOk) "已在电视桌面就绪" + if (Prefs.autoDelete) " · 安装包已自动清理" else ""
-            else "可在右侧队列选中失败项查看具体诊断，处理后一键重试"
+            sub.text = if (allOk) s(R.string.install_ready_sub) + if (Prefs.autoDelete) s(R.string.install_cleaned_suffix) else ""
+            else s(R.string.install_failed_sub)
             bar.setFillColor(if (allOk) Ui.GREEN else Ui.BEE)
             bar.set(1f)
-            barL.text = "$doneCount / ${all.size} 完成"
-            barR.text = if (failed.isNotEmpty()) "${failed.size} 个失败" else ""
+            barL.text = s(R.string.install_progress_count, doneCount, all.size)
+            barR.text = if (failed.isNotEmpty()) s(R.string.install_failed_count, failed.size) else ""
 
             val singleDone = all.singleOrNull()?.takeIf { it.stage == Stage.DONE }
             if (singleDone != null) {
-                mainText.text = "打开 ${singleDone.title}"
+                mainText.text = s(R.string.install_open_app, singleDone.title)
                 mainAction = { ResultOverlay.launch(a, singleDone.pkg, singleDone.title); a.close(this) }
                 secBtn.visibility = View.VISIBLE
-                secText.text = "返回上一页"
+                secText.text = s(R.string.install_back_prev)
                 secAction = { a.close(this) }
             } else if (failed.isNotEmpty()) {
-                mainText.text = "重试失败的 ${failed.size} 个"
+                mainText.text = s(R.string.install_retry_failed, failed.size)
                 mainAction = {
                     inspectedTask = null
                     InstallManager.enqueue(failed.map { Task(it.app, it.localFile, it.title, it.source, it.pushId, it.code) })
                 }
                 secBtn.visibility = View.VISIBLE
-                secText.text = "关闭"
+                secText.text = s(R.string.update_btn_close)
                 secAction = { a.close(this) }
             } else {
-                mainText.text = "完成"
+                mainText.text = s(R.string.install_done_btn)
                 mainAction = { a.close(this) }
                 secBtn.visibility = View.GONE
             }
         } else {
-            eyebrow.text = if (cur.stage == Stage.FAILED) "安装失败 · 第 $idx 个，共 ${all.size} 个"
-            else if (cur.stage == Stage.DONE) "✓ 已装好 · 第 $idx 个，共 ${all.size} 个"
-            else "正在安装 · 第 $idx 个，共 ${all.size} 个"
+            eyebrow.text = if (cur.stage == Stage.FAILED) s(R.string.install_eyebrow_failed, idx, all.size)
+            else if (cur.stage == Stage.DONE) s(R.string.install_eyebrow_done, idx, all.size)
+            else s(R.string.install_eyebrow_running, idx, all.size)
             eyebrow.setTextColor(when (cur.stage) { Stage.FAILED -> Ui.RED; Stage.DONE -> Ui.GREEN; else -> Ui.BEE_DEEP })
             title.text = cur.title
             sub.text = listOfNotNull(mb(cur.total).takeIf { cur.total > 0 }, cur.source).joinToString(" · ")
@@ -266,18 +268,18 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
                 animate = cur.stage != Stage.DOWNLOADING
             )
             barL.text = when (cur.stage) {
-                Stage.DOWNLOADING -> "下载中 ${(cur.progress * 100).toInt()}%"
-                Stage.VERIFYING -> "正在核对 SHA-256 与签名"
-                Stage.INSTALLING -> if (cur.awaitingApproval) "等待你在电视弹窗允许调试" else "正在安装 · ${cur.channel?.label ?: ""}"
-                Stage.FAILED -> cur.error ?: "安装失败"
+                Stage.DOWNLOADING -> s(R.string.update_downloading_pct, (cur.progress * 100).toInt())
+                Stage.VERIFYING -> s(R.string.install_verifying_detail)
+                Stage.INSTALLING -> if (cur.awaitingApproval) s(R.string.install_awaiting_adb) else s(R.string.install_running_channel, cur.channel?.label ?: "")
+                Stage.FAILED -> cur.error ?: s(R.string.err_install_failed)
                 else -> cur.stage.label
             }
             barR.text = if (cur.stage == Stage.DOWNLOADING && cur.speed > 1) {
-                "剩余约 ${((cur.total - cur.done) / cur.speed).toInt().coerceAtLeast(1)} 秒 · ${mb(cur.speed.toLong())}/s"
+                s(R.string.install_eta, ((cur.total - cur.done) / cur.speed).toInt().coerceAtLeast(1), mb(cur.speed.toLong()))
             } else ""
 
             if (allFinished) {
-                mainText.text = if (failed.isNotEmpty()) "重试失败项" else "完成"
+                mainText.text = if (failed.isNotEmpty()) s(R.string.install_retry_failed_short) else s(R.string.install_done_btn)
                 mainAction = {
                     if (failed.isNotEmpty()) {
                         inspectedTask = null
@@ -285,16 +287,16 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
                     } else a.close(this)
                 }
                 secBtn.visibility = View.VISIBLE
-                secText.text = "返回"
+                secText.text = s(R.string.install_back_btn)
                 secAction = { a.close(this) }
             } else {
-                mainText.text = "在后台继续"
+                mainText.text = s(R.string.install_bg_continue)
                 mainAction = { a.close(this) }
                 val cancellable = all.count { it.stage == Stage.QUEUED || it.stage == Stage.DOWNLOADING }
                 if (cancellable > 0) {
                     secBtn.visibility = View.VISIBLE
                     val pending = all.count { it.stage == Stage.QUEUED }
-                    secText.text = if (pending > 0) "取消下载与剩余 $pending 个" else "取消当前下载"
+                    secText.text = if (pending > 0) s(R.string.install_cancel_with_pending, pending) else s(R.string.install_cancel_current)
                     secAction = { InstallManager.cancelActiveOrPending() }
                 } else {
                     secBtn.visibility = View.GONE
@@ -304,7 +306,7 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
 
         updateSteps(cur)
         updateNotice(cur, if (allFinished && inspectedTask == null) failed.firstOrNull() else null)
-        qHead.text = "$doneCount / ${all.size} 完成"
+        qHead.text = s(R.string.install_progress_count, doneCount, all.size)
         updateQueue(all, cur, allFinished)
     }
 
@@ -318,10 +320,10 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
             else -> order.indexOf(t.stage)
         }
         val details = listOf(
-            if (t.app == null) "本地安装包" else listOfNotNull(mb(t.total).takeIf { t.total > 0 }, if (t.app.official) t.app.origin else "断点续传").joinToString(" · "),
-            if (t.app?.official == true) "包名与官方签名比对" else "SHA-256 与签名比对",
-            t.channel?.label ?: if (InstallManager.adbState == InstallManager.AdbState.READY) "本机 ADB 静默" else "自动选择通道",
-            if (Prefs.autoDelete) "成功后自动删除" else "保留安装包"
+            if (t.app == null) s(R.string.install_step_local) else listOfNotNull(mb(t.total).takeIf { t.total > 0 }, if (t.app.official) t.app.origin else s(R.string.install_step_resumable)).joinToString(" · "),
+            if (t.app?.official == true) s(R.string.install_step_verify_official) else s(R.string.install_step_verify_hash),
+            t.channel?.label ?: if (InstallManager.adbState == InstallManager.AdbState.READY) s(R.string.install_step_adb_silent) else s(R.string.install_step_auto_channel),
+            if (Prefs.autoDelete) s(R.string.install_step_auto_delete) else s(R.string.install_step_keep_apk)
         )
         val failedAt = when {
             t.channel != null -> 2
@@ -351,46 +353,46 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
                 notice.background = Ui.round(Ui.PLATE, 24)
                 noticeIcon.text = "!"; noticeIcon.background = Ui.oval(Ui.RED_SOFT); noticeIcon.setTextColor(Ui.RED)
                 noticeTitle.text = "${failTask.title}：${failTask.error}"
-                noticeSub.text = "诊断码 ${failTask.errorCode} · ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
+                noticeSub.text = s(R.string.install_diag_line, failTask.errorCode ?: "", Build.MODEL, Build.VERSION.RELEASE)
                 when (failTask.errorCode) {
                     "E-SIGN" -> {
-                        noticeBtnText.text = "卸载旧版并重装"
+                        noticeBtnText.text = s(R.string.install_btn_uninstall_reinstall)
                         noticeBtn.visibility = View.VISIBLE
                         noticeAction = {
-                            a.toast("正在卸载旧版并准备重装 ${failTask.title}…")
+                            a.toast(s(R.string.install_toast_uninstalling, failTask.title))
                             InstallManager.reinstallAfterUninstall(
                                 failTask,
                                 onFallbackSystemUninstall = { pkg ->
-                                    a.toast("请在系统弹窗确认卸载旧版，完成后点重试", 4500)
+                                    a.toast(s(R.string.install_toast_sys_uninstall), 4500)
                                     runCatching { a.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))) }
                                 },
                                 onRequeued = {
                                     inspectedTask = null
-                                    a.toast("已静默卸载旧版，正在重新安装 ${failTask.title}")
+                                    a.toast(s(R.string.install_toast_requeued, failTask.title))
                                 }
                             )
                         }
                     }
                     "E-UNKNOWN-SOURCES" -> {
                         if (Build.VERSION.SDK_INT >= 26) {
-                            noticeBtnText.text = "去开启权限"
+                            noticeBtnText.text = s(R.string.install_btn_open_perm)
                             noticeBtn.visibility = View.VISIBLE
                             noticeAction = {
                                 runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) }
-                                    .onFailure { a.toast("请在系统设置里找到「安装未知应用」") }
+                                    .onFailure { a.toast(s(R.string.install_toast_find_unknown_api26)) }
                             }
                         } else {
                             // Android 4.4–7: one global "Unknown sources" switch under Security
-                            noticeBtnText.text = "去打开「未知来源」"
+                            noticeBtnText.text = s(R.string.install_btn_open_unknown_legacy)
                             noticeBtn.visibility = View.VISIBLE
                             noticeAction = {
                                 runCatching { a.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-                                    .onFailure { a.toast("请在 设置 › 安全 里打开「未知来源」") }
+                                    .onFailure { a.toast(s(R.string.install_toast_find_unknown_legacy)) }
                             }
                         }
                     }
                     else -> {
-                        noticeBtnText.text = "单独重试"
+                        noticeBtnText.text = s(R.string.install_btn_retry_one)
                         noticeBtn.visibility = View.VISIBLE
                         noticeAction = {
                             inspectedTask = null
@@ -404,8 +406,8 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
                 notice.background = Ui.round(Ui.PLATE, 24)
                 noticeIcon.text = "i"; noticeIcon.background = Ui.oval(Ui.BEE); noticeIcon.setTextColor(Ui.INK)
                 val n = cur.notice!!
-                noticeTitle.text = if (cur.awaitingApproval) "请在电视弹窗里选择「始终允许」" else n.substringBefore("，")
-                noticeSub.text = if (cur.awaitingApproval) "这一步只需确认一次，以后安装与卸载都将全自动静默完成" else n.substringAfter("，", "")
+                noticeTitle.text = if (cur.awaitingApproval) s(R.string.install_adb_allow_title) else n.substringBefore("，").substringBefore(" · ")
+                noticeSub.text = if (cur.awaitingApproval) s(R.string.install_adb_allow_sub) else n.substringAfter("，", n.substringAfter(" · ", ""))
                 noticeBtn.visibility = View.GONE
             }
             else -> notice.visibility = View.INVISIBLE
@@ -475,18 +477,18 @@ class InstallOverlay(a: MainActivity) : Overlay(a) {
                 h.miniBar.set(t.progress, false)
             } else {
                 h.sub.text = when (t.stage) {
-                    Stage.QUEUED -> if (t.total > 0) mb(t.total) else "排队中"
-                    Stage.FAILED -> t.error ?: "失败"
-                    Stage.DONE -> if (t.channel == Channel.ADB) "静默安装完成" else "安装完成"
+                    Stage.QUEUED -> if (t.total > 0) mb(t.total) else s(R.string.install_queue_waiting)
+                    Stage.FAILED -> t.error ?: s(R.string.stage_failed)
+                    Stage.DONE -> if (t.channel == Channel.ADB) s(R.string.install_queue_adb_done) else s(R.string.install_queue_done)
                     else -> t.stage.label
                 }
                 h.sub.tint(if (t.stage == Stage.FAILED) Ui.RED else Ui.TER)
             }
             h.state.text = when (t.stage) {
-                Stage.DONE, Stage.SKIPPED -> "✓ 完成"
-                Stage.FAILED -> "✕ 失败"
-                Stage.CANCELLED -> "已取消"
-                Stage.QUEUED -> "等待"
+                Stage.DONE, Stage.SKIPPED -> s(R.string.install_state_done)
+                Stage.FAILED -> s(R.string.install_state_failed)
+                Stage.CANCELLED -> s(R.string.stage_cancelled)
+                Stage.QUEUED -> s(R.string.stage_queued)
                 Stage.DOWNLOADING -> "${(t.progress * 100).toInt()}%"
                 else -> t.stage.label
             }

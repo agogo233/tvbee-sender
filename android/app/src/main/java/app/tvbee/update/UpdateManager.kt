@@ -5,7 +5,9 @@ import android.os.Build
 import android.os.StatFs
 import app.tvbee.BuildConfig
 import app.tvbee.MainActivity
+import app.tvbee.R
 import app.tvbee.TVBeeApp
+import app.tvbee.s
 import app.tvbee.install.AdbClient
 import app.tvbee.install.InstallManager
 import app.tvbee.install.InstallerCompat
@@ -29,11 +31,12 @@ import java.net.URLEncoder
  * 3. SEMI_FORCE: Auto-pops UpdateOverlay on startup; closable; cannot skip; pops on every startup until updated.
  * 4. FORCE:      Auto-pops UpdateOverlay on startup; must update or exit the app.
  */
-enum class UpdateLevel(val code: Int, val label: String) {
-    WEAK(1, "弱更新"),
-    STANDARD(2, "标准更新"),
-    SEMI_FORCE(3, "半强制更新"),
-    FORCE(4, "强制更新");
+enum class UpdateLevel(val code: Int, val labelRes: Int) {
+    WEAK(1, R.string.update_level_weak),
+    STANDARD(2, R.string.update_level_standard),
+    SEMI_FORCE(3, R.string.update_level_semi),
+    FORCE(4, R.string.update_level_force);
+    val label: String get() = s(labelRes)
 
     companion object {
         fun from(code: Int, name: String? = null): UpdateLevel {
@@ -111,8 +114,8 @@ class SelfUpdateSession(
 
     fun start() {
         Thread({ runCatching { execute() }.onFailure { e ->
-            if (cancelled) emit(UpdateProgress(UpdateStage.CANCELLED, message = "已取消下载"))
-            else emit(UpdateProgress(UpdateStage.FAILED, message = e.message ?: "更新失败", errorCode = "E-UPDATE"))
+            if (cancelled) emit(UpdateProgress(UpdateStage.CANCELLED, message = s(R.string.update_cancelled)))
+            else emit(UpdateProgress(UpdateStage.FAILED, message = e.message ?: s(R.string.update_failed), errorCode = "E-UPDATE"))
         } }, "tvbee-self-update").apply { isDaemon = true; start() }
     }
 
@@ -120,27 +123,27 @@ class SelfUpdateSession(
 
     private fun execute() {
         val ctx = TVBeeApp.instance
-        if (cancelled) { emit(UpdateProgress(UpdateStage.CANCELLED, message = "已取消")); return }
+        if (cancelled) { emit(UpdateProgress(UpdateStage.CANCELLED, message = s(R.string.err_cancelled))); return }
 
         // 1. Storage space & install permission pre-check
         val free = StatFs(ctx.filesDir.path).availableBytes
         val need = maxOf(info.size * 2, 4L * 1024 * 1024) + 16L * 1024 * 1024
         if (free < need) {
-            emit(UpdateProgress(UpdateStage.FAILED, message = "存储空间不足，请先清理电视空间后重试", errorCode = "E-SPACE"))
+            emit(UpdateProgress(UpdateStage.FAILED, message = s(R.string.update_err_space), errorCode = "E-SPACE"))
             return
         }
         val adbReady = InstallManager.adbState == InstallManager.AdbState.READY && AdbClient.reachable()
         if (!adbReady && !InstallManager.systemInstallerAllowed()) {
             val msg = if (Build.VERSION.SDK_INT >= 26)
-                "请先允许 TVBee助手 安装未知应用，开启后按返回键将自动继续更新"
+                s(R.string.update_err_perm_api26)
             else
-                "请先在系统安全设置中打开「未知来源」，开启后按返回键将自动继续更新"
+                s(R.string.update_err_perm_legacy)
             emit(UpdateProgress(UpdateStage.FAILED, message = msg, errorCode = "E-UNKNOWN-SOURCES"))
             return
         }
 
         // 2. Resumable download
-        emit(UpdateProgress(UpdateStage.DOWNLOADING, 0f, 0L, info.size, 0.0, "正在连接下载服务器…"))
+        emit(UpdateProgress(UpdateStage.DOWNLOADING, 0f, 0L, info.size, 0.0, s(R.string.update_connecting)))
         val dir = File(ctx.filesDir, "self-update").apply { mkdirs() }
         val tag = if (info.sha256.isNotEmpty()) info.sha256.take(16) else "v${info.versionCode}"
         val dest = File(dir, "tvbee-$tag.apk")
@@ -156,56 +159,56 @@ class SelfUpdateSession(
                     lastB = done
                 }
                 val pct = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
-                emit(UpdateProgress(UpdateStage.DOWNLOADING, pct, done, total, speed, "下载中 ${(pct * 100).toInt()}%"))
+                emit(UpdateProgress(UpdateStage.DOWNLOADING, pct, done, total, speed, s(R.string.update_downloading_pct, (pct * 100).toInt())))
             }
         } catch (e: ApiError) {
-            if (cancelled) emit(UpdateProgress(UpdateStage.CANCELLED, message = "已取消下载"))
-            else emit(UpdateProgress(UpdateStage.FAILED, message = e.message ?: "下载失败，请重试", errorCode = "E-NET"))
+            if (cancelled) emit(UpdateProgress(UpdateStage.CANCELLED, message = s(R.string.update_cancelled)))
+            else emit(UpdateProgress(UpdateStage.FAILED, message = e.message ?: s(R.string.update_err_net), errorCode = "E-NET"))
             return
         }
-        if (cancelled) { emit(UpdateProgress(UpdateStage.CANCELLED, message = "已取消下载")); return }
+        if (cancelled) { emit(UpdateProgress(UpdateStage.CANCELLED, message = s(R.string.update_cancelled))); return }
 
         // 3. Verify integrity, package name, version & signing certificate
-        emit(UpdateProgress(UpdateStage.VERIFYING, 0.92f, file.length(), file.length(), 0.0, "正在校验安装包完整性与签名…"))
+        emit(UpdateProgress(UpdateStage.VERIFYING, 0.92f, file.length(), file.length(), 0.0, s(R.string.update_verifying)))
         if (info.sha256.isNotEmpty() && !InstallManager.sha256(file).equals(info.sha256, ignoreCase = true)) {
             file.delete()
-            emit(UpdateProgress(UpdateStage.FAILED, message = "更新包校验失败，可能下载不完整，请重试", errorCode = "E-HASH"))
+            emit(UpdateProgress(UpdateStage.FAILED, message = s(R.string.update_err_hash), errorCode = "E-HASH"))
             return
         }
         val archiveFlags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
         val archive = ctx.packageManager.getPackageArchiveInfo(file.path, archiveFlags)
         if (archive == null) {
             file.delete()
-            emit(UpdateProgress(UpdateStage.FAILED, message = "下载到的不是有效的安卓安装包，请重试", errorCode = "E-PARSE"))
+            emit(UpdateProgress(UpdateStage.FAILED, message = s(R.string.update_err_parse), errorCode = "E-PARSE"))
             return
         }
         if (archive.packageName != ctx.packageName) {
             file.delete()
-            emit(UpdateProgress(UpdateStage.FAILED, message = "更新包包名（${archive.packageName}）与当前应用不符，已拦截", errorCode = "E-PKG"))
+            emit(UpdateProgress(UpdateStage.FAILED, message = s(R.string.update_err_pkg, archive.packageName), errorCode = "E-PKG"))
             return
         }
         val archiveVer = Pm.versionOf(archive)
         if (archiveVer <= UpdateManager.currentVersionCode()) {
             file.delete()
-            emit(UpdateProgress(UpdateStage.FAILED, message = "安装包版本未高于当前版本，无需覆盖", errorCode = "E-DOWNGRADE"))
+            emit(UpdateProgress(UpdateStage.FAILED, message = s(R.string.update_err_downgrade), errorCode = "E-DOWNGRADE"))
             return
         }
         val archiveSigners = InstallManager.extractSignerDigests(archive)
         if (info.signer.isNotEmpty() && archiveSigners.isNotEmpty() && archiveSigners.none { it.equals(info.signer, ignoreCase = true) }) {
             file.delete()
-            emit(UpdateProgress(UpdateStage.FAILED, message = "更新包签名与服务端登记不一致，已拦截", errorCode = "E-SIGNER"))
+            emit(UpdateProgress(UpdateStage.FAILED, message = s(R.string.update_err_signer_server), errorCode = "E-SIGNER"))
             return
         }
         if (!InstallManager.sameSigner(ctx.packageName, archiveSigners)) {
             file.delete()
-            emit(UpdateProgress(UpdateStage.FAILED, message = "更新包签名与当前已安装版本不一致，无法覆盖更新", errorCode = "E-SIGN"))
+            emit(UpdateProgress(UpdateStage.FAILED, message = s(R.string.update_err_signer_installed), errorCode = "E-SIGN"))
             return
         }
 
         // 4. Install: if ADB is already authorized, push safely while alive then run detached self-upgrade;
         //    otherwise (or if detached ADB doesn't replace within timeout), fall back to system installer.
         if (InstallManager.adbState == InstallManager.AdbState.READY && AdbClient.reachable()) {
-            emit(UpdateProgress(UpdateStage.INSTALLING_ADB, 0.96f, file.length(), file.length(), 0.0, "正在通过本机 ADB 静默更新，完成后将自动重启…"))
+            emit(UpdateProgress(UpdateStage.INSTALLING_ADB, 0.96f, file.length(), file.length(), 0.0, s(R.string.update_installing_adb)))
             val launched = runCatching {
                 val remote = "/data/local/tmp/tvbee-self-update.apk"
                 val comp = "${ctx.packageName}/${MainActivity::class.java.name}"
@@ -224,7 +227,7 @@ class SelfUpdateSession(
                     if (cancelled) return
                     try { Thread.sleep(800) } catch (_: InterruptedException) { return }
                     if (UpdateManager.currentVersionCode() >= archiveVer) {
-                        emit(UpdateProgress(UpdateStage.DONE, 1f, file.length(), file.length(), 0.0, "更新完成"))
+                        emit(UpdateProgress(UpdateStage.DONE, 1f, file.length(), file.length(), 0.0, s(R.string.update_done)))
                         return
                     }
                 }
@@ -234,13 +237,13 @@ class SelfUpdateSession(
         // 5. System installer (PackageInstaller on API 21+, ACTION_VIEW on API 19–20)
         if (!InstallManager.systemInstallerAllowed()) {
             val msg = if (Build.VERSION.SDK_INT >= 26)
-                "请先允许 TVBee助手 安装未知应用，开启后按返回键将自动继续更新"
+                s(R.string.update_err_perm_api26)
             else
-                "请先在系统安全设置中打开「未知来源」，开启后按返回键将自动继续更新"
+                s(R.string.update_err_perm_legacy)
             emit(UpdateProgress(UpdateStage.FAILED, message = msg, errorCode = "E-UNKNOWN-SOURCES"))
             return
         }
-        emit(UpdateProgress(UpdateStage.INSTALLING_SYSTEM, 0.96f, file.length(), file.length(), 0.0, "请在弹出的系统安装界面确认更新…"))
+        emit(UpdateProgress(UpdateStage.INSTALLING_SYSTEM, 0.96f, file.length(), file.length(), 0.0, s(R.string.update_installing_system)))
         try {
             if (!InstallerCompat.shouldUseLegacyInstaller()) {
                 try {
@@ -249,7 +252,7 @@ class SelfUpdateSession(
                     if (e.retryWithLegacy) {
                         if (e.isVendorBlocked) {
                             InstallerCompat.markVendorBlocked()
-                            emit(UpdateProgress(UpdateStage.INSTALLING_SYSTEM, 0.96f, file.length(), file.length(), 0.0, "系统拦截了直接安装，已切换为系统安装界面，请确认更新…"))
+                            emit(UpdateProgress(UpdateStage.INSTALLING_SYSTEM, 0.96f, file.length(), file.length(), 0.0, s(R.string.update_installing_fallback)))
                         }
                         LegacyInstaller.install(ctx, file, archive.packageName, archiveVer)
                     } else throw e
@@ -257,10 +260,11 @@ class SelfUpdateSession(
             } else {
                 LegacyInstaller.install(ctx, file, archive.packageName, archiveVer)
             }
-            emit(UpdateProgress(UpdateStage.DONE, 1f, file.length(), file.length(), 0.0, "更新完成"))
+            emit(UpdateProgress(UpdateStage.DONE, 1f, file.length(), file.length(), 0.0, s(R.string.update_done)))
         } catch (e: Exception) {
-            val m = e.message ?: "安装更新失败"
-            emit(UpdateProgress(UpdateStage.FAILED, message = m, errorCode = if (m.contains("签名")) "E-SIGN" else "E-SYSTEM"))
+            val m = e.message ?: s(R.string.update_err_install)
+            val isSign = (e is SystemInstallerException && e.isSignConflict) || m.contains("签名") || m.contains("Signature", true)
+            emit(UpdateProgress(UpdateStage.FAILED, message = m, errorCode = if (isSign) "E-SIGN" else "E-SYSTEM"))
         }
     }
 }
@@ -369,7 +373,7 @@ object UpdateManager {
                     Prefs.skippedUpdateVersionCode = 0L
                 }
             }.onFailure { e ->
-                lastError = e.message ?: "检查更新失败"
+                lastError = e.message ?: s(R.string.update_err_check)
             }
             notifyChanged()
             done(r)

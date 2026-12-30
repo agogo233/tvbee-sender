@@ -3,7 +3,9 @@ package app.tvbee.install
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.StatFs
+import app.tvbee.R
 import app.tvbee.TVBeeApp
+import app.tvbee.s
 import app.tvbee.analytics.Umeng
 import app.tvbee.net.Api
 import app.tvbee.net.ApiError
@@ -16,12 +18,17 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.LinkedBlockingQueue
 
-enum class Stage(val label: String) {
-    QUEUED("等待"), DOWNLOADING("下载中"), VERIFYING("校验中"), INSTALLING("安装中"), CLEANING("清理中"),
-    DONE("完成"), FAILED("失败"), CANCELLED("已取消"), SKIPPED("已安装")
+enum class Stage(val labelRes: Int) {
+    QUEUED(R.string.stage_queued), DOWNLOADING(R.string.stage_downloading), VERIFYING(R.string.stage_verifying),
+    INSTALLING(R.string.stage_installing), CLEANING(R.string.stage_cleaning),
+    DONE(R.string.stage_done), FAILED(R.string.stage_failed), CANCELLED(R.string.stage_cancelled), SKIPPED(R.string.stage_skipped);
+    val label: String get() = s(labelRes)
 }
 
-enum class Channel(val label: String) { ADB("本机 ADB"), SHIZUKU("Shizuku"), SYSTEM("系统安装器") }
+enum class Channel(val labelRes: Int) {
+    ADB(R.string.channel_adb), SHIZUKU(R.string.channel_shizuku), SYSTEM(R.string.channel_system);
+    val label: String get() = s(labelRes)
+}
 
 class Task(
     val app: AppInfo?,              // null for a local apk file
@@ -60,8 +67,9 @@ object InstallManager {
     @Volatile private var adbSkipUntil = 0L
     private val reportedCodes = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    enum class AdbState(val label: String) {
-        UNKNOWN("检测中"), READY("静默安装已就绪"), NEEDS_APPROVAL("需要在电视上允许一次"), UNAVAILABLE("本机 ADB 未开启")
+    enum class AdbState(val labelRes: Int) {
+        UNKNOWN(R.string.adb_unknown), READY(R.string.adb_ready), NEEDS_APPROVAL(R.string.adb_needs_approval), UNAVAILABLE(R.string.adb_unavailable);
+        val label: String get() = s(labelRes)
     }
 
     init {
@@ -116,7 +124,7 @@ object InstallManager {
         Async.run({
             AdbClient.connect(onNeedsApproval = { Async.ui(onDialog) }).use { it.run("echo ok") }
             File(TVBeeApp.instance.filesDir, "adbkey/approved").writeText("1")
-        }) { r -> probeAdb(); done(r.isSuccess, r.exceptionOrNull()?.let { "没有获得授权：请在电视弹窗里选择「允许」" }) }
+        }) { r -> probeAdb(); done(r.isSuccess, r.exceptionOrNull()?.let { s(R.string.adb_not_approved) }) }
     }
 
     fun systemInstallerAllowed(): Boolean = when {
@@ -173,12 +181,12 @@ object InstallManager {
         if (app != null) {
             Pm.compatible(app)?.let { return fail(t, it, "E-COMPAT") }
             val free = StatFs(ctx.filesDir.path).availableBytes
-            if (free < app.size * 2 + 20L * 1024 * 1024) return fail(t, "存储空间不足：还需要 ${app.size * 2 / 1048576 + 20} MB", "E-SPACE")
+            if (free < app.size * 2 + 20L * 1024 * 1024) return fail(t, s(R.string.err_space_need, app.size * 2 / 1048576 + 20), "E-SPACE")
         }
         // Fail before downloading when nothing could install it anyway.
         if (!systemInstallerAllowed() && !AdbClient.reachable()) return fail(t,
-            if (Build.VERSION.SDK_INT >= 26) "系统没有允许 TVBee助手 安装应用。到 设置 › 安装未知应用 › TVBee助手 打开，回来后会自动继续"
-            else "系统禁止安装「未知来源」的应用。到 设置 › 安全 › 未知来源 打开，回来后会自动继续", "E-UNKNOWN-SOURCES")
+            if (Build.VERSION.SDK_INT >= 26) s(R.string.err_unknown_sources_api26)
+            else s(R.string.err_unknown_sources_legacy), "E-UNKNOWN-SOURCES")
         // 2. download
         var file: File
         if (app != null) {
@@ -193,47 +201,48 @@ object InstallManager {
                     if (now - lastReport > 1000) { lastReport = now; report(t, "downloading", null, (done * 100 / maxOf(total, 1)).toInt()) }
                     notifyChanged()
                 }
-            } catch (e: ApiError) { return if (t.cancelled) { t.stage = Stage.CANCELLED; notifyChanged() } else fail(t, e.message ?: "下载失败", "E-NET") }
+            } catch (e: ApiError) { return if (t.cancelled) { t.stage = Stage.CANCELLED; notifyChanged() } else fail(t, e.message ?: s(R.string.err_download_failed), "E-NET") }
         } else {
-            file = t.localFile ?: return fail(t, "安装包不存在", "E-FILE")
+            file = t.localFile ?: return fail(t, s(R.string.err_apk_missing), "E-FILE")
             t.done = file.length(); t.total = file.length()
         }
         if (t.cancelled) { t.stage = Stage.CANCELLED; notifyChanged(); return }
 
         // 3. verify
         t.stage = Stage.VERIFYING; report(t, "verifying"); notifyChanged()
-        if (app != null && app.sha256.isNotEmpty() && sha256(file) != app.sha256) { file.delete(); return fail(t, "安装包校验失败，可能下载不完整，请重试", "E-HASH") }
+        if (app != null && app.sha256.isNotEmpty() && sha256(file) != app.sha256) { file.delete(); return fail(t, s(R.string.err_hash_mismatch), "E-HASH") }
         val archiveFlags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
         val archive = ctx.packageManager.getPackageArchiveInfo(file.path, archiveFlags)
-            ?: run { file.delete(); return fail(t, "下载到的不是有效安装包，可能被网络劫持，请重试", "E-PARSE") }
+            ?: run { file.delete(); return fail(t, s(R.string.err_apk_invalid), "E-PARSE") }
         // Official-channel downloads: the package must be the one we listed, signed by the key we recorded.
         if (app != null && app.pkg.isNotEmpty() && archive.packageName != app.pkg) {
-            file.delete(); return fail(t, "下载到的安装包（${archive.packageName}）与登记的「${app.name}」不符，已拦截", "E-PKG")
+            file.delete(); return fail(t, s(R.string.err_pkg_mismatch, archive.packageName, app.name), "E-PKG")
         }
         val archiveSigners = extractSignerDigests(archive)
         if (app != null && app.signer.isNotEmpty()) {
             if (archiveSigners.isNotEmpty() && archiveSigners.none { it.equals(app.signer, ignoreCase = true) }) {
-                file.delete(); return fail(t, "安装包签名与「${app.origin}」登记的不一致，可能被篡改，已拦截", "E-SIGNER")
+                file.delete(); return fail(t, s(R.string.err_signer_mismatch, app.origin), "E-SIGNER")
             }
         }
         t.localPkg = archive.packageName
         val installed = Pm.info(archive.packageName)
         if (installed != null && !sameSigner(archive.packageName, archiveSigners)) {
-            return fail(t, "签名与已安装版本不一致（防冒名替换），需先卸载旧版后再安装", "E-SIGN")
+            return fail(t, s(R.string.err_sign_conflict), "E-SIGN")
         }
-        if (installed != null && Pm.versionOf(installed) > Pm.versionOf(archive)) return fail(t, "电视上已有更新的版本", "E-DOWNGRADE")
+        if (installed != null && Pm.versionOf(installed) > Pm.versionOf(archive)) return fail(t, s(R.string.err_downgrade), "E-DOWNGRADE")
 
         // 4. install: ADB first, then system installer
         t.stage = Stage.INSTALLING; report(t, "installing"); notifyChanged()
         var adbError: String? = null
+        var adbFatalCode: String? = null
         if (System.currentTimeMillis() < adbSkipUntil) {
-            adbError = "刚才没有在电视上允许调试"
+            adbError = s(R.string.adb_skip_recent)
         } else if (AdbClient.reachable()) {
             t.channel = Channel.ADB; notifyChanged()
             try {
                 AdbClient.connect(onNeedsApproval = {
                     t.awaitingApproval = true
-                    t.notice = "电视上弹出了「允许 USB 调试吗？」。选择「始终允许」并确定，以后安装都无需再确认"
+                    t.notice = s(R.string.adb_prompt_notice)
                     notifyChanged()
                 }, approvalWaitMs = 45000).use { adb ->
                     File(ctx.filesDir, "adbkey/approved").writeText("1"); adbState = AdbState.READY
@@ -264,32 +273,35 @@ object InstallManager {
                         pushInstall()
                     }
                     android.util.Log.i("TVBee", "adb install output: $out")
-                    if (!out.contains("Success")) adbError = parsePmError(out)
+                    if (!out.contains("Success")) {
+                        val (msg, code) = parsePmError(out)
+                        adbError = msg
+                        adbFatalCode = code
+                    }
                 }
             } catch (e: Exception) {
                 android.util.Log.w("TVBee", "adb install failed", e)
                 t.awaitingApproval = false
                 if (e is java.net.SocketTimeoutException || e is java.io.EOFException) adbSkipUntil = System.currentTimeMillis() + 10 * 60 * 1000
-                adbError = if (e is java.net.SocketTimeoutException) "没有在电视上允许调试" else "本机 ADB 连接失败"
+                adbError = if (e is java.net.SocketTimeoutException) s(R.string.adb_timeout) else s(R.string.adb_conn_failed)
             }
             if (adbError == null) return finish(t, file)
-            if (adbError!!.startsWith("签名")) return fail(t, adbError!!, "E-SIGN")
-            if (adbError!!.startsWith("存储") || adbError!!.startsWith("已有更新")) return fail(t, adbError!!, "E-ADB")
+            if (adbFatalCode != null) return fail(t, adbError!!, adbFatalCode!!)
         } else {
-            adbError = "本机 ADB 未开启"
+            adbError = s(R.string.adb_off)
         }
 
         val useCompat = InstallerCompat.shouldUseLegacyInstaller()
         t.channel = Channel.SYSTEM
         t.notice = if (useCompat && Build.VERSION.SDK_INT >= 21) {
-            "$adbError，已启用兼容模式调用系统安装界面，请在弹出的系统窗口里确认安装"
+            s(R.string.notice_switch_compat, adbError ?: "")
         } else {
-            "$adbError，已自动切换到系统安装器，请在弹出的系统窗口里确认安装"
+            s(R.string.notice_switch_system, adbError ?: "")
         }
         notifyChanged()
         if (!systemInstallerAllowed()) return fail(t,
-            if (Build.VERSION.SDK_INT >= 26) "系统没有允许 TVBee助手 安装应用。到 设置 › 安装未知应用 › TVBee助手 打开后重试"
-            else "系统禁止安装「未知来源」的应用。到 设置 › 安全 › 未知来源 打开后重试", "E-UNKNOWN-SOURCES")
+            if (Build.VERSION.SDK_INT >= 26) s(R.string.err_unknown_sources_retry_api26)
+            else s(R.string.err_unknown_sources_retry_legacy), "E-UNKNOWN-SOURCES")
         try {
             if (!useCompat) {
                 try {
@@ -298,7 +310,7 @@ object InstallManager {
                     if (e.retryWithLegacy) {
                         if (e.isVendorBlocked) {
                             InstallerCompat.markVendorBlocked()
-                            t.notice = "系统拦截了直接安装，已自动切换为系统安装界面，请在弹窗里确认安装"
+                            t.notice = s(R.string.notice_vendor_blocked)
                             notifyChanged()
                         }
                         android.util.Log.w("TVBee", "PackageInstaller failed (${e.message}), falling back to ACTION_VIEW")
@@ -309,8 +321,9 @@ object InstallManager {
                 LegacyInstaller.install(ctx, file, archive.packageName, Pm.versionOf(archive))
             }
         } catch (e: Exception) {
-            val m = e.message ?: "安装失败"
-            return fail(t, m, if (m.contains("签名")) "E-SIGN" else "E-SYSTEM")
+            val m = e.message ?: s(R.string.err_install_failed)
+            val isSign = (e is SystemInstallerException && e.isSignConflict) || m.contains("签名") || m.contains("Signature", true)
+            return fail(t, m, if (isSign) "E-SIGN" else "E-SYSTEM")
         }
         finish(t, file)
     }
@@ -364,15 +377,15 @@ object InstallManager {
         return installedDigests.any { it in archiveDigests }
     }
 
-    private fun parsePmError(out: String): String = when {
-        out.contains("UPDATE_INCOMPATIBLE") -> "签名与已安装版本不一致，需要先卸载旧版"
-        out.contains("INSUFFICIENT_STORAGE") -> "存储空间不足"
-        out.contains("VERSION_DOWNGRADE") -> "已有更新的版本"
-        out.contains("ALREADY_EXISTS") -> "应用已存在且系统拒绝覆盖安装"
-        out.contains("NO_MATCHING_ABIS") -> "处理器不支持"
-        out.contains("DEPRECATED_SDK_VERSION") -> "应用目标系统版本过旧，被当前安卓系统拦截"
-        out.contains("Unknown command") || out.contains("not found") -> "系统不支持流式安装"
-        else -> "ADB 安装未成功"
+    private fun parsePmError(out: String): Pair<String, String?> = when {
+        out.contains("UPDATE_INCOMPATIBLE") -> s(R.string.pm_err_sign) to "E-SIGN"
+        out.contains("INSUFFICIENT_STORAGE") -> s(R.string.pm_err_space) to "E-ADB"
+        out.contains("VERSION_DOWNGRADE") -> s(R.string.pm_err_downgrade) to "E-ADB"
+        out.contains("ALREADY_EXISTS") -> s(R.string.pm_err_exists) to null
+        out.contains("NO_MATCHING_ABIS") -> s(R.string.pm_err_abi) to null
+        out.contains("DEPRECATED_SDK_VERSION") -> s(R.string.pm_err_deprecated_sdk) to null
+        out.contains("Unknown command") || out.contains("not found") -> s(R.string.pm_err_no_stream) to null
+        else -> s(R.string.pm_err_adb_generic) to null
     }
 
     /** Uninstall silently through ADB when we have it; returns false if the caller should use the system dialog. */

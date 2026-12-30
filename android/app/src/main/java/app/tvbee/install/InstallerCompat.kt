@@ -7,7 +7,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import app.tvbee.R
 import app.tvbee.net.Prefs
+import app.tvbee.s
 
 /**
  * Compatibility helper for TV ROMs (notably Skyworth / Coocaa CCOS) whose PackageInstallerService
@@ -187,18 +189,18 @@ object InstallerCompat {
     }
 
     fun modeLabel(): String = when (Prefs.compatInstallerMode) {
-        MODE_COMPAT -> "始终兼容"
-        MODE_STANDARD -> "标准会话"
-        else -> if (isRestrictedRom || Prefs.compatAutoDetected) "自动 · 已启用兼容" else "自动"
+        MODE_COMPAT -> s(R.string.compat_mode_always)
+        MODE_STANDARD -> s(R.string.compat_mode_standard)
+        else -> if (isRestrictedRom || Prefs.compatAutoDetected) s(R.string.compat_mode_auto_active) else s(R.string.compat_mode_auto)
     }
 
     fun modeDescription(): String = when (Prefs.compatInstallerMode) {
-        MODE_COMPAT -> "跳过 PackageInstaller 会话，直接唤起系统安装界面（适配创维/酷开等限制机型）"
-        MODE_STANDARD -> "优先使用标准 PackageInstaller 会话，被拦截时自动降级到系统安装界面"
+        MODE_COMPAT -> s(R.string.compat_desc_always)
+        MODE_STANDARD -> s(R.string.compat_desc_standard)
         else -> when {
-            isRestrictedRom -> "已识别创维/酷开类受限系统，自动改用系统安装界面以绕过黑名单拦截"
-            Prefs.compatAutoDetected -> "检测到系统曾拦截直接安装，已自动切换为系统安装界面兼容模式"
-            else -> "默认优先标准安装，遇到创维/酷开等机型拦截时自动降级到系统安装界面"
+            isRestrictedRom -> s(R.string.compat_desc_auto_rom)
+            Prefs.compatAutoDetected -> s(R.string.compat_desc_auto_detected)
+            else -> s(R.string.compat_desc_auto_default)
         }
     }
 

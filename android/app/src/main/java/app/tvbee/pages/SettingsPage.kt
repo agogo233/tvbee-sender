@@ -21,6 +21,8 @@ import app.tvbee.BuildConfig
 import app.tvbee.MainActivity
 import app.tvbee.Overlay
 import app.tvbee.Page
+import app.tvbee.R
+import app.tvbee.s
 import app.tvbee.install.InstallManager
 import app.tvbee.install.InstallerCompat
 import app.tvbee.net.Async
@@ -55,7 +57,14 @@ import java.io.File
 class SettingsPage(a: MainActivity) : Page(a) {
     override val root = FrameLayout(a).apply { clipChildren = false }
 
-    private enum class Cat(val title: String) { INSTALL("安装方式"), DISPLAY("显示与声音"), STORAGE("存储"), DEVICE("这台电视"), ABOUT("关于与诊断") }
+    private enum class Cat(val titleRes: Int) {
+        INSTALL(R.string.settings_cat_install),
+        DISPLAY(R.string.settings_cat_display),
+        STORAGE(R.string.settings_cat_storage),
+        DEVICE(R.string.settings_cat_device),
+        ABOUT(R.string.settings_cat_about);
+        val title: String get() = s(titleRes)
+    }
 
     private var current = Cat.INSTALL
     private val catRows = mutableMapOf<Cat, LinearLayout>()
@@ -66,7 +75,7 @@ class SettingsPage(a: MainActivity) : Page(a) {
     private val list = a.vbox(12).apply { clipChildren = false; clipToPadding = false; setPadding(u(24), u(8), u(24), u(40)) }
     private var diagQrKey: String? = null
     private var diagQrBmp: Bitmap? = null
-    private var cacheText = "正在计算…"
+    private var cacheText = s(R.string.settings_calc_cache)
     private var rebuildingPanel = false
     private val listener = { if (root.visibility == View.VISIBLE) { refreshSummaries(); if (current == Cat.INSTALL) renderPanel(keepFocus = true) } }
 
@@ -77,7 +86,7 @@ class SettingsPage(a: MainActivity) : Page(a) {
     }
 
     init {
-        root.place(a.label("设置", 52, Ui.INK, W.LIGHT), Ui.MX, Ui.TOP - 44)
+        root.place(a.label(s(R.string.tab_settings), 52, Ui.INK, W.LIGHT), Ui.MX, Ui.TOP - 44)
 
         // Left: categories
         val cats = a.vbox(6).apply { clipChildren = false; clipToPadding = false }
@@ -181,20 +190,25 @@ class SettingsPage(a: MainActivity) : Page(a) {
     // ---------------- summaries on the left ----------------
     private fun refreshSummaries() {
         catSubs[Cat.INSTALL]?.text = when (InstallManager.adbState) {
-            InstallManager.AdbState.READY -> "静默安装已就绪"
-            InstallManager.AdbState.NEEDS_APPROVAL -> "静默安装待授权"
-            InstallManager.AdbState.UNAVAILABLE -> if (InstallManager.systemInstallerAllowed()) "使用系统安装器" else "需要开启一种安装方式"
-            else -> "正在检测…"
+            InstallManager.AdbState.READY -> s(R.string.adb_ready)
+            InstallManager.AdbState.NEEDS_APPROVAL -> s(R.string.settings_adb_pending_sub)
+            InstallManager.AdbState.UNAVAILABLE -> if (InstallManager.systemInstallerAllowed()) s(R.string.settings_use_sys_sub) else s(R.string.settings_need_install_sub)
+            else -> s(R.string.settings_detecting_sub)
         }
-        catSubs[Cat.DISPLAY]?.text = "${if (Ui.dark) "深色" else "浅色"} · 安全区 ${Prefs.overscan}% · 音效${if (Prefs.soundEnabled) "开" else "关"}"
-        catSubs[Cat.STORAGE]?.text = "可用 ${mb(StatFs(Environment.getDataDirectory().path).availableBytes)}"
+        catSubs[Cat.DISPLAY]?.text = s(
+            R.string.settings_display_sub,
+            if (Ui.dark) s(R.string.settings_theme_dark) else s(R.string.settings_theme_light),
+            Prefs.overscan,
+            if (Prefs.soundEnabled) s(R.string.settings_sound_on) else s(R.string.settings_sound_off)
+        )
+        catSubs[Cat.STORAGE]?.text = s(R.string.settings_storage_avail, mb(StatFs(Environment.getDataDirectory().path).availableBytes))
         catSubs[Cat.DEVICE]?.text = Prefs.tvName
         val upd = UpdateManager.latest?.takeIf { UpdateManager.hasUpdate() }
         aboutDot?.visibility = if (UpdateManager.shouldShowBadge()) View.VISIBLE else View.GONE
         catSubs[Cat.ABOUT]?.text = when {
-            upd != null && UpdateManager.isSkipped(upd) -> "v${BuildConfig.VERSION_NAME} · 有新版 v${upd.versionName}"
-            upd != null -> "发现新版本 v${upd.versionName}"
-            else -> "TVBee助手 ${BuildConfig.VERSION_NAME}"
+            upd != null && UpdateManager.isSkipped(upd) -> s(R.string.settings_about_skipped, BuildConfig.VERSION_NAME, upd.versionName)
+            upd != null -> s(R.string.settings_about_new, upd.versionName)
+            else -> s(R.string.settings_about_ver, BuildConfig.VERSION_NAME)
         }
     }
 
@@ -255,64 +269,64 @@ class SettingsPage(a: MainActivity) : Page(a) {
     private fun sw(on: Boolean) = SwitchView(a).apply { this.on = on; layoutParams = lp(u(76), u(44)) }
 
     private fun install() {
-        head("安装方式", "按顺序尝试，能静默就不弹窗")
+        head(s(R.string.settings_cat_install), s(R.string.settings_install_sub))
         val adb = InstallManager.adbState
-        row("本机 ADB 静默安装",
+        row(s(R.string.settings_adb_title),
             when (adb) {
-                InstallManager.AdbState.READY -> "安装和卸载都在后台完成，不需要再确认"
-                InstallManager.AdbState.NEEDS_APPROVAL -> "电视上会弹一次确认，选「始终允许」"
-                InstallManager.AdbState.UNAVAILABLE -> "这台电视没有开网络调试，已自动跳过"
-                else -> "正在检测本机调试通道"
+                InstallManager.AdbState.READY -> s(R.string.settings_adb_desc_ready)
+                InstallManager.AdbState.NEEDS_APPROVAL -> s(R.string.settings_adb_desc_approval)
+                InstallManager.AdbState.UNAVAILABLE -> s(R.string.settings_adb_desc_unavail)
+                else -> s(R.string.settings_adb_desc_unknown)
             },
             when (adb) {
-                InstallManager.AdbState.READY -> value("已就绪", Ui.GREEN)
-                InstallManager.AdbState.NEEDS_APPROVAL -> value("立即授权", Ui.BEE_DEEP)
-                InstallManager.AdbState.UNAVAILABLE -> value("开启教程", Ui.BEE_DEEP)
-                else -> value("检测中", Ui.TER)
+                InstallManager.AdbState.READY -> value(s(R.string.settings_adb_val_ready), Ui.GREEN)
+                InstallManager.AdbState.NEEDS_APPROVAL -> value(s(R.string.settings_adb_val_approve), Ui.BEE_DEEP)
+                InstallManager.AdbState.UNAVAILABLE -> value(s(R.string.settings_adb_val_guide), Ui.BEE_DEEP)
+                else -> value(s(R.string.adb_unknown), Ui.TER)
             }
         ) {
             when (adb) {
                 InstallManager.AdbState.NEEDS_APPROVAL -> {
-                    a.toast("请在电视弹窗里勾选「始终允许」并点确定", 6000)
+                    a.toast(s(R.string.settings_adb_toast_allow), 6000)
                     InstallManager.authorizeAdb(onDialog = {}) { ok, err ->
-                        a.toast(if (ok) "授权完成，以后安装与卸载都无需再确认" else err ?: "未获得授权")
+                        a.toast(if (ok) s(R.string.settings_adb_toast_done) else err ?: s(R.string.settings_adb_toast_denied))
                     }
                 }
                 InstallManager.AdbState.UNAVAILABLE -> a.open(AdbGuideOverlay(a))
-                else -> InstallManager.probeAdb { st -> a.toast(if (st == InstallManager.AdbState.READY) "本机 ADB 正常" else "仍未检测到本机 ADB") }
+                else -> InstallManager.probeAdb { st -> a.toast(if (st == InstallManager.AdbState.READY) s(R.string.settings_adb_toast_ok) else s(R.string.settings_adb_toast_none)) }
             }
         }
         val sys = InstallManager.systemInstallerAllowed()
-        row("系统安装器", if (sys) "没有 ADB 时，用系统窗口确认安装" else "需要允许 TVBee 安装未知来源应用",
-            if (sys) value("已允许", Ui.GREEN) else value("去开启", Ui.BEE_DEEP)
+        row(s(R.string.channel_system), if (sys) s(R.string.settings_sys_desc_allowed) else s(R.string.settings_sys_desc_denied),
+            if (sys) value(s(R.string.settings_sys_val_allowed), Ui.GREEN) else value(s(R.string.settings_sys_val_open), Ui.BEE_DEEP)
         ) {
             if (Build.VERSION.SDK_INT >= 26) runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) }
-            else runCatching { a.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }.onFailure { a.toast("请在 设置 › 安全 里打开「未知来源」") }
+            else runCatching { a.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }.onFailure { a.toast(s(R.string.install_toast_find_unknown_legacy)) }
         }
         if (Build.VERSION.SDK_INT >= 21) {
-            row("系统安装兼容模式", InstallerCompat.modeDescription(), value(InstallerCompat.modeLabel(), if (InstallerCompat.shouldUseLegacyInstaller()) Ui.BEE_DEEP else Ui.SUB)) {
+            row(s(R.string.settings_compat_title), InstallerCompat.modeDescription(), value(InstallerCompat.modeLabel(), if (InstallerCompat.shouldUseLegacyInstaller()) Ui.BEE_DEEP else Ui.SUB)) {
                 Prefs.compatInstallerMode = (Prefs.compatInstallerMode + 1) % 3
-                a.toast("系统安装模式已切换为：${InstallerCompat.modeLabel()}")
+                a.toast(s(R.string.settings_compat_toast, InstallerCompat.modeLabel()))
                 renderPanel(keepFocus = true)
             }
         }
     }
 
     private fun display() {
-        head("显示与声音", "按你的电视调整")
-        row("外观", "夜间用深色，关灯看电视不刺眼", value(themeText())) {
+        head(s(R.string.settings_cat_display), s(R.string.settings_display_head_sub))
+        row(s(R.string.settings_appearance_title), s(R.string.settings_appearance_sub), value(themeText())) {
             Prefs.theme = (Prefs.theme + 1) % 3
             a.applyThemeIfChanged(reason = themeText())
         }
         val overscan = value(overscanText())
-        row("屏幕边缘安全区", "画面四周被电视裁掉时调大，立即生效", overscan) {
+        row(s(R.string.settings_overscan_title), s(R.string.settings_overscan_sub), overscan) {
             Prefs.overscan = when (Prefs.overscan) { 0 -> 3; 3 -> 5; else -> 0 }
             a.applyOverscan(true)
             overscan.tint(Ui.SUB); overscan.text = overscanText()
             refreshSummaries()
         }
         val s = sw(Prefs.soundEnabled)
-        row("按键音效", "确认时播放轻微提示音", s) {
+        row(s(R.string.settings_sound_title), s(R.string.settings_sound_sub), s) {
             Prefs.soundEnabled = !Prefs.soundEnabled
             Ui.soundEnabled = Prefs.soundEnabled
             s.on = Prefs.soundEnabled
@@ -320,91 +334,100 @@ class SettingsPage(a: MainActivity) : Page(a) {
         }
     }
 
-    private fun themeText() = when (Prefs.theme) { 1 -> "始终浅色"; 2 -> "始终深色"; else -> "自动 · 19 点后深色" }
+    private fun themeText() = when (Prefs.theme) {
+        1 -> s(R.string.settings_theme_always_light)
+        2 -> s(R.string.settings_theme_always_dark)
+        else -> s(R.string.settings_theme_auto)
+    }
 
-    private fun overscanText() = when (Prefs.overscan) { 3 -> "适中 3%"; 5 -> "防裁切 5%"; else -> "标准 0%" }
+    private fun overscanText() = when (Prefs.overscan) {
+        3 -> s(R.string.settings_overscan_3)
+        5 -> s(R.string.settings_overscan_5)
+        else -> s(R.string.settings_overscan_0)
+    }
 
     private fun storage() {
-        head("存储", "安装包用完即删，不占电视空间")
-        val s = sw(Prefs.autoDelete)
-        row("安装后删除安装包", "关闭后会留在缓存里，方便离线重装", s) {
+        head(s(R.string.settings_cat_storage), s(R.string.settings_storage_head_sub))
+        val swView = sw(Prefs.autoDelete)
+        row(s(R.string.settings_autodel_title), s(R.string.settings_autodel_sub), swView) {
             Prefs.autoDelete = !Prefs.autoDelete
-            s.on = Prefs.autoDelete
+            swView.on = Prefs.autoDelete
         }
-        row("清理安装包缓存", cacheText, value("清理")) { clearApkCache() }
+        row(s(R.string.settings_clear_cache_title), cacheText, value(s(R.string.settings_clear_cache_btn))) { clearApkCache() }
         val st = StatFs(Environment.getDataDirectory().path)
-        row("电视存储", "可用 ${mb(st.availableBytes)}，共 ${mb(st.totalBytes)}", null, null)
+        row(s(R.string.settings_tv_storage_title), s(R.string.settings_tv_storage_sub, mb(st.availableBytes), mb(st.totalBytes)), null, null)
     }
 
     private fun device() {
-        head("这台电视", "手机推送时看到的信息")
+        head(s(R.string.settings_cat_device), s(R.string.settings_device_head_sub))
         val name = value(Prefs.tvName)
-        row("设备名称", "按 OK 切换名称", name) {
-            val idx = PushPage.TV_NAMES.indexOf(Prefs.tvName)
-            Prefs.tvName = PushPage.TV_NAMES[(idx + 1) % PushPage.TV_NAMES.size]
+        row(s(R.string.settings_device_name_title), s(R.string.settings_device_name_sub), name) {
+            val names = PushPage.TV_NAMES
+            val idx = names.indexOf(Prefs.tvName)
+            Prefs.tvName = names[(idx + 1) % names.size]
             name.text = Prefs.tvName
             refreshSummaries()
             a.registerTv { }
         }
-        val state = value(if (a.serverOk == false) "未连接" else "正常", if (a.serverOk == false) Ui.RED else Ui.GREEN)
+        val state = value(if (a.serverOk == false) s(R.string.settings_server_offline) else s(R.string.settings_server_ok), if (a.serverOk == false) Ui.RED else Ui.GREEN)
         val backupCount = (Prefs.apiCandidates().size - 1).coerceAtLeast(0)
         val serverSub = Prefs.server.removePrefix("https://").removePrefix("http://") +
-            if (backupCount > 0) " · 已配置 $backupCount 个容灾备选节点" else ""
-        row("接口服务器", serverSub, state) {
-            a.toast("正在检测服务器连接…")
+            if (backupCount > 0) s(R.string.settings_server_backups, backupCount) else ""
+        row(s(R.string.settings_server_title), serverSub, state) {
+            a.toast(s(R.string.settings_server_checking))
             a.registerTv {
-                state.text = if (a.serverOk == true) "正常" else "未连接"
+                state.text = if (a.serverOk == true) s(R.string.settings_server_ok) else s(R.string.settings_server_offline)
                 state.tint(if (a.serverOk == true) Ui.GREEN else Ui.RED)
-                a.toast(if (a.serverOk == true) "服务器连接正常（${Prefs.server.removePrefix("https://")}）" else "无法连接服务器，已自动尝试容灾节点")
+                a.toast(if (a.serverOk == true) s(R.string.settings_server_toast_ok, Prefs.server.removePrefix("https://")) else s(R.string.settings_server_toast_fail))
             }
         }
-        row("推送码", "在「推送」页可以刷新", value(a.pushCode?.let { "${it.substring(0, 3)} ${it.substring(3)}" } ?: "未连接"), null)
+        row(s(R.string.settings_push_code_title), s(R.string.settings_push_code_sub), value(a.pushCode?.let { "${it.substring(0, 3)} ${it.substring(3)}" } ?: s(R.string.settings_server_offline)), null)
     }
 
     private fun about() {
-        head("关于与诊断", "检查版本更新，或把诊断码发给技术支持")
+        head(s(R.string.settings_cat_about), s(R.string.settings_about_head_sub))
         val upd = UpdateManager.latest?.takeIf { UpdateManager.hasUpdate() }
         val showDot = UpdateManager.shouldShowBadge()
         val updSub = when {
-            UpdateManager.checking -> "正在连接服务器检查新版本…"
+            UpdateManager.checking -> s(R.string.settings_upd_checking)
             upd != null -> {
                 val sizeStr = if (upd.size > 0) " · ${mb(upd.size)}" else ""
-                val skipStr = if (UpdateManager.isSkipped(upd)) "（已跳过自动弹窗）" else ""
-                "当前 v${BuildConfig.VERSION_NAME} → 最新 v${upd.versionName.ifEmpty { upd.versionCode.toString() }}$sizeStr$skipStr"
+                val skipStr = if (UpdateManager.isSkipped(upd)) s(R.string.settings_upd_skipped_tag) else ""
+                s(R.string.settings_upd_available, BuildConfig.VERSION_NAME, upd.versionName.ifEmpty { upd.versionCode.toString() }, sizeStr, skipStr)
             }
-            UpdateManager.checkedOnce && UpdateManager.lastError == null -> "当前 v${BuildConfig.VERSION_NAME} · 已是最新版本，按 OK 重新检查"
-            else -> "当前 v${BuildConfig.VERSION_NAME} · 按 OK 检查更新"
+            UpdateManager.checkedOnce && UpdateManager.lastError == null -> s(R.string.settings_upd_latest, BuildConfig.VERSION_NAME)
+            else -> s(R.string.settings_upd_idle, BuildConfig.VERSION_NAME)
         }
         val updTrail = when {
-            UpdateManager.checking -> value("检查中", Ui.TER)
-            upd != null -> value("去更新", if (showDot) Ui.RED else Ui.BEE_DEEP)
-            else -> value("检查更新", Ui.SUB)
+            UpdateManager.checking -> value(s(R.string.settings_upd_val_checking), Ui.TER)
+            upd != null -> value(s(R.string.settings_upd_val_go), if (showDot) Ui.RED else Ui.BEE_DEEP)
+            else -> value(s(R.string.settings_upd_val_check), Ui.SUB)
         }
-        row("版本更新", updSub, updTrail, redDot = showDot) {
+        row(s(R.string.update_badge_weak), updSub, updTrail, redDot = showDot) {
             if (UpdateManager.checking) return@row
             val curUpd = UpdateManager.latest?.takeIf { UpdateManager.hasUpdate() }
             if (curUpd != null) {
                 a.open(UpdateOverlay(a, curUpd, manual = true))
                 return@row
             }
-            a.toast("正在检查更新…")
+            a.toast(s(R.string.settings_upd_toast_checking))
             UpdateManager.check { r ->
                 r.onSuccess { info ->
                     if (info != null) {
                         a.open(UpdateOverlay(a, info, manual = true))
                     } else {
-                        a.toast("当前已是最新版本 v${BuildConfig.VERSION_NAME}")
+                        a.toast(s(R.string.settings_upd_toast_latest, BuildConfig.VERSION_NAME))
                     }
                 }.onFailure { e ->
-                    a.toast(e.message ?: "检查更新失败，请检查网络连接")
+                    a.toast(e.message ?: s(R.string.settings_upd_toast_fail))
                 }
             }
         }
         val specs = listOf(
-            "型号" to "${Build.MANUFACTURER} ${Build.MODEL}",
-            "系统" to "Android ${Build.VERSION.RELEASE}（API ${Build.VERSION.SDK_INT}）",
-            "架构" to Pm.abis.joinToString(" / "),
-            "版本" to "TVBee助手 ${BuildConfig.VERSION_NAME}",
+            s(R.string.settings_spec_model) to "${Build.MANUFACTURER} ${Build.MODEL}",
+            s(R.string.settings_spec_os) to s(R.string.settings_spec_os_val, Build.VERSION.RELEASE, Build.VERSION.SDK_INT),
+            s(R.string.settings_spec_abi) to Pm.abis.joinToString(" / "),
+            s(R.string.settings_spec_ver) to s(R.string.settings_about_ver, BuildConfig.VERSION_NAME),
         )
         val qrView = ImageView(a)
         val box = a.hbox(56, Gravity.TOP).apply {
@@ -412,13 +435,13 @@ class SettingsPage(a: MainActivity) : Page(a) {
             background = null
             addView(a.vbox(16).apply {
                 for ((k, v) in specs) addView(a.hbox(24).apply {
-                    addView(a.label(k, 20, Ui.TER), lp(u(80), -2))
+                    addView(a.label(k, 20, Ui.TER), lp(u(96), -2))
                     addView(a.label(v, 21, Ui.INK).tnum())
                 })
             }, lp(0, -2, 1f))
             addView(a.vbox(10, Gravity.CENTER_HORIZONTAL).apply {
                 addView(qrView, lp(u(150), u(150)))
-                addView(a.label("诊断码", 18, Ui.TER))
+                addView(a.label(s(R.string.settings_diag_qr), 18, Ui.TER))
             })
         }
         list.addView(box, lp(-1, -2))
@@ -450,7 +473,7 @@ class SettingsPage(a: MainActivity) : Page(a) {
             files.size to files.sumOf { it.length() }
         }) { r ->
             val (cnt, bytes) = r.getOrDefault(0 to 0L)
-            cacheText = if (cnt == 0) "没有残留的安装包" else "$cnt 个安装包，占用 ${mb(bytes)}"
+            cacheText = if (cnt == 0) s(R.string.settings_cache_empty) else s(R.string.settings_cache_used, cnt, mb(bytes))
             if (current == Cat.STORAGE) renderPanel(keepFocus = true)
         }
     }
@@ -462,7 +485,7 @@ class SettingsPage(a: MainActivity) : Page(a) {
             freed
         }) { r ->
             val freed = r.getOrDefault(0L)
-            a.toast(if (freed > 0) "已清理 ${mb(freed)}" else "没有可清理的安装包")
+            a.toast(if (freed > 0) s(R.string.settings_cache_freed, mb(freed)) else s(R.string.settings_cache_none))
             refreshCache()
         }
     }
@@ -481,13 +504,13 @@ class AdbGuideOverlay(a: MainActivity) : Overlay(a) {
             z(Ui.uf(46))
             clipChildren = false; clipToPadding = false
         }
-        sheet.addView(a.label("开启静默安装", 21, Ui.TER, W.MED))
-        sheet.addView(a.label("打开 ADB 调试，安装就不再弹窗", 38, Ui.INK, W.LIGHT))
+        sheet.addView(a.label(s(R.string.adb_guide_eyebrow), 21, Ui.TER, W.MED))
+        sheet.addView(a.label(s(R.string.adb_guide_title), 38, Ui.INK, W.LIGHT))
 
         val guides = listOf(
-            "通用安卓电视 / 当贝盒子" to "系统设置 › 关于本机 › 连续按「型号 / 版本号」5 次打开开发者模式 › 开启「ADB 调试」或「网络调试」。",
-            "小米电视 / 盒子" to "设置 › 账号与安全 › 开启「ADB 调试」，同时允许安装未知来源应用。",
-            "海信 / TCL / 创维电视" to "进入系统设置 › 通用或安全 › 开启「ADB 调试」；部分机型需在「商场/工程模式」中打开。"
+            s(R.string.adb_guide_b1_title) to s(R.string.adb_guide_b1_desc),
+            s(R.string.adb_guide_b2_title) to s(R.string.adb_guide_b2_desc),
+            s(R.string.adb_guide_b3_title) to s(R.string.adb_guide_b3_desc)
         )
         for ((brand, text) in guides) {
             sheet.addView(a.vbox(6).apply {
@@ -497,18 +520,18 @@ class AdbGuideOverlay(a: MainActivity) : Overlay(a) {
             }, lp(-1, -2))
         }
 
-        val devBtn = a.label("尝试打开系统开发者选项", 23, Ui.INK, W.BOLD).apply {
+        val devBtn = a.label(s(R.string.adb_guide_open_dev), 23, Ui.INK, W.BOLD).apply {
             gravity = Gravity.CENTER; setPadding(u(30), u(16), u(30), u(16))
             look(Looks.primary(999, 1.05f))
             setOnClickListener {
                 runCatching { a.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
                     .onFailure {
                         runCatching { a.startActivity(Intent(Settings.ACTION_SETTINGS)) }
-                            .onFailure { a.toast("请按遥控器主页键进入电视系统设置") }
+                            .onFailure { a.toast(s(R.string.adb_guide_open_fail)) }
                     }
             }
         }
-        val closeText = a.label("知道了", 23, Ui.INK, W.MED)
+        val closeText = a.label(s(R.string.adb_guide_close), 23, Ui.INK, W.MED)
         closeBtn = a.hbox().apply {
             gravity = Gravity.CENTER; setPadding(u(34), u(16), u(34), u(16)); addView(closeText)
             look(Looks.onWhite(999, Ui.FILL, 1.05f, closeText.inverts(Ui.INK, Ui.ON_INK)))

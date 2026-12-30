@@ -1,7 +1,9 @@
 package app.tvbee.install
 
 import android.util.Base64
+import app.tvbee.R
 import app.tvbee.TVBeeApp
+import app.tvbee.s
 import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
@@ -162,7 +164,7 @@ class AdbClient private constructor(private val sock: Socket) : AutoCloseable {
             val m = recv()
             if (m.arg1 != local) continue // a late packet for an earlier stream on this connection
             if (m.cmd == OKAY) { remoteId = m.arg0; break }
-            if (m.cmd == CLSE) throw IllegalStateException("adb 不支持文件传输")
+            if (m.cmd == CLSE) throw IllegalStateException(s(R.string.adb_no_sync))
         }
         val wire = java.io.ByteArrayOutputStream()
         fun req(id: String, len: Int) { wire.write(id.toByteArray()); wire.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(len).array()) }
@@ -179,7 +181,7 @@ class AdbClient private constructor(private val sock: Socket) : AutoCloseable {
                     if (m.arg1 != local) continue // a late packet for an earlier stream on this connection
                     if (m.cmd == OKAY) break
                     if (m.cmd == WRTE) { send(OKAY, local, remoteId); val s = String(m.data); if (s.startsWith("FAIL")) throw IllegalStateException(s.drop(8)) }
-                    if (m.cmd == CLSE) throw IllegalStateException("传输被设备中断")
+                    if (m.cmd == CLSE) throw IllegalStateException(s(R.string.adb_transfer_closed))
                 }
             }
         }
@@ -202,7 +204,7 @@ class AdbClient private constructor(private val sock: Socket) : AutoCloseable {
             if (m.cmd == WRTE) {
                 send(OKAY, local, remoteId)
                 val s = String(m.data)
-                if (s.startsWith("FAIL")) throw IllegalStateException("传输失败：" + s.drop(8))
+                if (s.startsWith("FAIL")) throw IllegalStateException(s(R.string.adb_transfer_failed, s.drop(8)))
                 if (s.startsWith("OKAY")) break
             }
             if (m.cmd == CLSE) break
@@ -222,7 +224,7 @@ class AdbClient private constructor(private val sock: Socket) : AutoCloseable {
             val m = recv()
             if (m.arg1 != local) continue // a late packet for an earlier stream on this connection
             if (m.cmd == OKAY) { remote = m.arg0; break }
-            if (m.cmd == CLSE) throw IllegalStateException("adb 拒绝执行命令")
+            if (m.cmd == CLSE) throw IllegalStateException(s(R.string.adb_exec_refused))
         }
         if (stdin != null) {
             val chunk = maxData.coerceAtMost(64 * 1024)

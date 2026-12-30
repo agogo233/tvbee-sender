@@ -9,7 +9,9 @@ import android.view.View
 import android.widget.FrameLayout
 import app.tvbee.MainActivity
 import app.tvbee.Overlay
+import app.tvbee.R
 import app.tvbee.Tab
+import app.tvbee.s
 import app.tvbee.install.InstallManager
 import app.tvbee.install.Task
 import app.tvbee.ui.Looks
@@ -43,34 +45,35 @@ class PermissionGate(a: MainActivity, private val pending: List<Task>) : Overlay
             z(Ui.uf(48))
             clipChildren = false; clipToPadding = false
         }
-        sheet.addView(a.label("装之前，先允许一次", 21, Ui.TER, W.MED))
-        sheet.addView(a.label("允许 TVBee助手 安装应用", 44, Ui.INK, W.MED), lp().apply { topMargin = u(12) })
-        val what = if (pending.size == 1) "「${pending[0].title}」" else "这 ${pending.size} 个应用"
-        sheet.addView(a.label("这是安卓自带的安全开关，每台电视只需打开一次。打开后按返回键回到 TVBee助手，${what}会自动开始安装。", 24, Ui.SUB).apply {
+        sheet.addView(a.label(s(R.string.perm_gate_eyebrow), 21, Ui.TER, W.MED))
+        sheet.addView(a.label(s(R.string.perm_gate_title), 44, Ui.INK, W.MED), lp().apply { topMargin = u(12) })
+        val what = if (pending.size == 1) s(R.string.perm_gate_what_one, pending[0].title) else s(R.string.perm_gate_what_many, pending.size)
+        sheet.addView(a.label(s(R.string.perm_gate_body, what), 24, Ui.SUB).apply {
             maxLines = 3; ellipsize = null; setLineSpacing(0f, 1.3f)
         }, lp(-1, -2).apply { topMargin = u(18) })
 
         // The path, as three steps the person will see on screen.
-        val steps = if (newApi) listOf("打开设置", "找到 TVBee助手", "允许安装") else listOf("打开设置 › 安全", "找到「未知来源」", "打开开关")
+        val steps = if (newApi) listOf(s(R.string.perm_gate_step1_new), s(R.string.perm_gate_step2_new), s(R.string.perm_gate_step3_new))
+            else listOf(s(R.string.perm_gate_step1_old), s(R.string.perm_gate_step2_old), s(R.string.perm_gate_step3_old))
         val row = a.hbox(14).apply { setPadding(0, u(30), 0, u(6)) }
-        steps.forEachIndexed { i, s ->
+        steps.forEachIndexed { i, st ->
             row.addView(a.hbox(14).apply {
                 background = Ui.round(Ui.FILL, 18); setPadding(u(20), u(16), u(24), u(16))
                 addView(a.label("${i + 1}", 22, Ui.ON_BEE, W.BOLD).apply {
                     gravity = Gravity.CENTER; background = Ui.oval(Ui.BEE)
                 }, lp(u(38), u(38)))
-                addView(a.label(s, 23, Ui.INK, W.MED))
+                addView(a.label(st, 23, Ui.INK, W.MED))
             }, lp(0, -2, 1f))
         }
         sheet.addView(row, lp(-1, -2))
 
-        val goText = a.label("去打开", 26, Ui.INK, W.MED)
+        val goText = a.label(s(R.string.perm_gate_go), 26, Ui.INK, W.MED)
         go = a.hbox().apply {
             gravity = Gravity.CENTER; addView(goText)
             look(Looks.primary(22, 1.05f))
             setOnClickListener { openSettings() }
         }
-        val laterText = a.label("以后再说", 24, Ui.SUB, W.MED)
+        val laterText = a.label(s(R.string.perm_gate_later), 24, Ui.SUB, W.MED)
         val later = a.hbox().apply {
             gravity = Gravity.CENTER; addView(laterText)
             look(Looks.onWhite(22, Ui.FILL, 1.04f, laterText.inverts(Ui.SUB, Ui.ON_INK)))
@@ -82,7 +85,7 @@ class PermissionGate(a: MainActivity, private val pending: List<Task>) : Overlay
             addView(later, lp(0, u(80), 1f))
         }, lp(-1, -2).apply { topMargin = u(30) })
 
-        val silentText = a.label("想以后装应用都不弹窗？开启 ADB 调试改用静默安装 ›", 21, Ui.TER)
+        val silentText = a.label(s(R.string.perm_gate_adb_tip), 21, Ui.TER)
         sheet.addView(a.hbox().apply {
             gravity = Gravity.CENTER; setPadding(u(18), u(12), u(18), u(12)); addView(silentText)
             look(Looks.onWhite(16, 0, 1.03f, silentText.inverts(Ui.TER, Ui.ON_INK)))
@@ -102,17 +105,17 @@ class PermissionGate(a: MainActivity, private val pending: List<Task>) : Overlay
             runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) }.isSuccess
         else runCatching { a.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }.isSuccess
         if (!ok && !runCatching { a.startActivity(Intent(Settings.ACTION_SETTINGS)) }.isSuccess) {
-            a.toast("打不开系统设置，请用遥控器的设置键进入 › 安全 › 未知来源")
+            a.toast(s(R.string.perm_gate_cant_open))
         }
     }
 
     override fun onResume() {
         if (!InstallManager.canInstallNow()) {
-            if (wentToSettings) a.toast("还没有打开。找到 TVBee助手（或「未知来源」）把开关打开，再按返回键回来", 4200)
+            if (wentToSettings) a.toast(s(R.string.perm_gate_still_off), 4200)
             return
         }
         a.close(this)
-        a.toast(if (pending.size == 1) "已允许，开始安装「${pending[0].title}」" else "已允许，开始安装 ${pending.size} 个应用")
+        a.toast(if (pending.size == 1) s(R.string.perm_gate_resumed_one, pending[0].title) else s(R.string.perm_gate_resumed_many, pending.size))
         a.install(pending)
     }
 }

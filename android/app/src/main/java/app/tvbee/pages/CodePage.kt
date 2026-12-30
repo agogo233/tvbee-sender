@@ -16,7 +16,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.tvbee.MainActivity
 import app.tvbee.Page
+import app.tvbee.R
 import app.tvbee.Tab
+import app.tvbee.s
 import app.tvbee.net.Api
 import app.tvbee.net.AppInfo
 import app.tvbee.net.Async
@@ -92,7 +94,7 @@ class CodePage(a: MainActivity) : Page(a) {
 
     init {
         // Centre column: one quiet line, four large characters, the keypad.
-        root.addView(a.label("输入 4 位口令", 30, Ui.SUB).apply { gravity = Gravity.CENTER },
+        root.addView(a.label(s(R.string.code_prompt), 30, Ui.SUB).apply { gravity = Gravity.CENTER },
             FrameLayout.LayoutParams(-1, -2).apply { topMargin = u(Ui.TOP - 16) })
         repeat(4) {
             val t = FrameLayout(a).apply { clipChildren = false }
@@ -101,14 +103,14 @@ class CodePage(a: MainActivity) : Page(a) {
         }
         root.addView(tileRow, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL).apply { topMargin = u(Ui.TOP + 46) })
 
-        delKey = a.label("删除", 21, Ui.SUB).apply {
+        delKey = a.label(s(R.string.key_delete), 21, Ui.SUB).apply {
             gravity = Gravity.CENTER; lookKey(18, Ui.FILL, Ui.SUB, 1.06f); setOnClickListener { erase() }
             setOnLongClickListener { clear(); true }
         }
-        clearKey = a.label("清空", 21, Ui.SUB).apply {
+        clearKey = a.label(s(R.string.key_clear), 21, Ui.SUB).apply {
             gravity = Gravity.CENTER; lookKey(18, Ui.FILL, Ui.SUB, 1.06f); setOnClickListener { clear() }
         }
-        okKey = a.label("确定", 21, Ui.INK, W.MED).apply {
+        okKey = a.label(s(R.string.key_ok), 21, Ui.INK, W.MED).apply {
             gravity = Gravity.CENTER; setOnClickListener { confirm() }
         }
 
@@ -144,7 +146,11 @@ class CodePage(a: MainActivity) : Page(a) {
         root.place(below, 1920 - Ui.MX - SIDE_W, PAD_Y, u(SIDE_W))
 
         root.addView(
-            a.hintBar("0–9" to "遥控器数字键直接输入", "返回" to "删除一位", "长按删除" to "清空"),
+            a.hintBar(
+                s(R.string.code_hint_digits_k) to s(R.string.code_hint_digits_v),
+                s(R.string.code_hint_back_k) to s(R.string.code_hint_back_v),
+                s(R.string.code_hint_long_del_k) to s(R.string.code_hint_long_del_v)
+            ),
             FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = u(56) }
         )
 
@@ -157,9 +163,9 @@ class CodePage(a: MainActivity) : Page(a) {
     private fun styleOkKey() {
         val ready = code.length == 4
         okKey.text = when {
-            ready && lastResult != null -> "查看结果"
-            ready -> "查找"
-            else -> "确定"
+            ready && lastResult != null -> s(R.string.key_view_result)
+            ready -> s(R.string.key_lookup)
+            else -> s(R.string.key_ok)
         }
         okKey.setTag(app.tvbee.R.id.tag_color, null)
         if (ready) {
@@ -253,7 +259,7 @@ class CodePage(a: MainActivity) : Page(a) {
 
     private fun confirm() {
         when {
-            code.length < 4 -> { Ui.shake(tileRow); a.toast("还差 ${4 - code.length} 位即可查询") }
+            code.length < 4 -> { Ui.shake(tileRow); a.toast(s(R.string.code_need_more, 4 - code.length)) }
             lastResult != null -> openResult()
             else -> lookup()
         }
@@ -383,12 +389,12 @@ class CodePage(a: MainActivity) : Page(a) {
                 if ((e as? app.tvbee.net.ApiError)?.status == 404 || (e as? app.tvbee.net.ApiError)?.status == 410) Prefs.forgetCode(q)
                 renderTiles(error = true)
                 Ui.shake(tileRow)
-                showMiss(q, e.message ?: "查询失败", (e as? app.tvbee.net.ApiError)?.status == 404)
+                showMiss(q, e.message ?: s(R.string.code_lookup_failed), (e as? app.tvbee.net.ApiError)?.status == 404)
             }
         }
     }
 
-    private fun openResult() { lastResult?.let { a.open(ResultOverlay(a, it, "口令")) } }
+    private fun openResult() { lastResult?.let { a.open(ResultOverlay(a, it, s(R.string.tab_code))) } }
 
     // ---------------- rendering ----------------
     private fun renderTiles(error: Boolean = false) {
@@ -459,7 +465,7 @@ class CodePage(a: MainActivity) : Page(a) {
             leftBox.addView(item, lp(-1, -2))
         }
         if (recent.isNotEmpty()) {
-            header("最近输入", 0)
+            header(s(R.string.code_recent_header), 0)
             for ((rc, rname) in recent) {
                 val mh = hot.firstOrNull { it.optString("code") == rc }
                 val cachedCol = colAppsCache[rc]
@@ -471,7 +477,7 @@ class CodePage(a: MainActivity) : Page(a) {
             }
         }
         if (hotFiltered.isNotEmpty()) {
-            header("热门口令", if (recent.isEmpty()) 0 else 18)
+            header(s(R.string.code_hot_header), if (recent.isEmpty()) 0 else 18)
             hotFiltered.forEachIndexed { i, h ->
                 val hc = h.optString("code")
                 val isCol = h.optString("kind") == "collection"
@@ -526,12 +532,12 @@ class CodePage(a: MainActivity) : Page(a) {
             setPadding(u(24), u(22), u(24), u(20)); clipChildren = false
             addView(a.hbox(8).apply {
                 addView(View(a).apply { background = Ui.oval(Ui.BEE) }, lp(u(9), u(9)))
-                addView(a.label("创建我的口令", 22, Ui.INK, W.MED))
+                addView(a.label(s(R.string.code_create_title), 22, Ui.INK, W.MED))
             }, lp(-2, -2))
             addView(qrPlate, lp(u(164), u(164)).apply { topMargin = u(16) })
-            addView(a.label("扫码上传 APK 或拼合集", 19, Ui.SUB).apply { gravity = Gravity.CENTER }, lp(-1, -2).apply { topMargin = u(14) })
+            addView(a.label(s(R.string.code_create_sub), 19, Ui.SUB).apply { gravity = Gravity.CENTER }, lp(-1, -2).apply { topMargin = u(14) })
             addView(a.label(cleanUrl, 17, Ui.TER).tnum().apply { gravity = Gravity.CENTER }, lp(-1, -2).apply { topMargin = u(4) })
-            addView(a.label("按确定放大扫码 →", 19, Ui.BEE_DEEP, W.MED).apply { gravity = Gravity.CENTER }, lp(-1, -2).apply { topMargin = u(12) })
+            addView(a.label(s(R.string.code_create_cta), 19, Ui.BEE_DEEP, W.MED).apply { gravity = Gravity.CENTER }, lp(-1, -2).apply { topMargin = u(12) })
             look(Looks.card(28, 1.04f))
             setOnClickListener { a.open(CreateCodeOverlay(a)) }
         }
@@ -543,7 +549,7 @@ class CodePage(a: MainActivity) : Page(a) {
         below.addView(a.vbox(18).apply {
             setPadding(u(4), u(8), 0, 0)
             addView(HoneycombLoader(a))
-            addView(a.label("正在查找 $q", 22, Ui.TER))
+            addView(a.label(s(R.string.code_loading, q), 22, Ui.TER))
         })
     }
 
@@ -557,18 +563,18 @@ class CodePage(a: MainActivity) : Page(a) {
             if (cKey.isNotEmpty()) colAppsCache[cKey] = list
         }
         val meta = when (type) {
-            "collection" -> "${list.size} 个应用的合集"
-            "temp" -> "临时口令 · 还能用 ${j.optInt("usesLeft")} 次"
+            "collection" -> s(R.string.code_meta_collection, list.size)
+            "temp" -> s(R.string.code_meta_temp, j.optInt("usesLeft"))
             else -> list.firstOrNull()?.let { app -> listOf(app.category, app.versionName.takeIf { it.isNotEmpty() }?.let { "v$it" }, app.size.takeIf { it > 0 }?.let { mb(it) }).filterNotNull().joinToString(" · ") } ?: ""
         }
         // Who stands behind this code, in one line: the trust signal no other code app shows.
         val single = list.singleOrNull()
         val trust = when {
-            type == "temp" -> "手机临时上传 · 未经审核"
-            single != null && single.official -> "${single.origin} · 已审核"
-            type == "collection" -> "${j.optString("creator").ifEmpty { "TVBee 官方" }}整理 · 已审核"
-            list.all { it.reviewed } -> "TVBee 应用库 · 已审核"
-            else -> "待审核 · 安装前核对签名"
+            type == "temp" -> s(R.string.code_trust_temp)
+            single != null && single.official -> s(R.string.code_trust_official, single.origin)
+            type == "collection" -> s(R.string.code_trust_collection, j.optString("creator").ifEmpty { s(R.string.code_official_creator) })
+            list.all { it.reviewed } -> s(R.string.code_trust_library)
+            else -> s(R.string.code_trust_pending)
         }
         val action = a.label("", 22, Ui.BEE_DEEP, W.MED)
         foundAction = action
@@ -611,12 +617,12 @@ class CodePage(a: MainActivity) : Page(a) {
             else -> Ui.BEE_DEEP
         })
         action.text = when {
-            running > 0 -> "正在安装 · 查看进度"
-            list.isEmpty() -> "查看详情"
-            ok == list.size -> if (list.size == 1) "✓ 已安装 · 打开" else "✓ 已全部安装 · 查看"
-            upd > 0 && ok + upd == list.size -> "↻ 有 $upd 个可更新"
-            ok > 0 -> "已装 $ok 个 · 继续安装其余 ${list.size - ok} 个"
-            else -> "查看并安装"
+            running > 0 -> s(R.string.code_action_installing)
+            list.isEmpty() -> s(R.string.code_action_details)
+            ok == list.size -> if (list.size == 1) s(R.string.code_action_open_one) else s(R.string.code_action_view_all)
+            upd > 0 && ok + upd == list.size -> s(R.string.code_action_updatable, upd)
+            ok > 0 -> s(R.string.code_action_partial, ok, list.size - ok)
+            else -> s(R.string.code_action_view_install)
         }
     }
 
@@ -637,14 +643,14 @@ class CodePage(a: MainActivity) : Page(a) {
     private fun showMiss(q: String, msg: String, notFound: Boolean) {
         below.removeAllViews()
         val box = a.vbox(0).apply { clipChildren = false; clipToPadding = false }
-        box.addView(a.label(if (notFound) "没有找到 $q" else msg, 28, Ui.INK, W.MED), lp().apply { leftMargin = u(4) })
-        box.addView(a.label(if (notFound) "核对一下，或按应用名查找" else "可以稍后重试", 20, Ui.TER), lp().apply { leftMargin = u(4); topMargin = u(8); bottomMargin = u(26) })
-        val fixBtn = a.label("删除最后一位", 22, Ui.INK, W.MED).apply {
+        box.addView(a.label(if (notFound) s(R.string.code_miss_not_found, q) else msg, 28, Ui.INK, W.MED), lp().apply { leftMargin = u(4) })
+        box.addView(a.label(if (notFound) s(R.string.code_miss_hint_not_found) else s(R.string.code_miss_hint_retry), 20, Ui.TER), lp().apply { leftMargin = u(4); topMargin = u(8); bottomMargin = u(26) })
+        val fixBtn = a.label(s(R.string.code_miss_del_last), 22, Ui.INK, W.MED).apply {
             gravity = Gravity.CENTER
             look(Looks.primary(999, 1.05f))
             setOnClickListener { erase(); first()?.requestFocus() }
         }
-        val altBtn = a.label(if (notFound) "按应用名查找" else "重试", 22, Ui.SUB).apply {
+        val altBtn = a.label(if (notFound) s(R.string.code_miss_search_name) else s(R.string.code_miss_retry), 22, Ui.SUB).apply {
             gravity = Gravity.CENTER
             look(Looks.card(999, 1.05f, Ui.FILL))
             setOnClickListener { if (notFound) a.select(Tab.SEARCH, focusPage = true) else lookup() }

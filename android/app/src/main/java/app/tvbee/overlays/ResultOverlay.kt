@@ -17,6 +17,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.tvbee.MainActivity
 import app.tvbee.Overlay
+import app.tvbee.R
+import app.tvbee.s
 import app.tvbee.install.InstallManager
 import app.tvbee.install.Stage
 import app.tvbee.install.Task
@@ -46,7 +48,7 @@ import app.tvbee.ui.tint
 import org.json.JSONObject
 
 /** What a code points to: one app, a collection (with multi-select & horizontal scroll), or a temporary code. */
-class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sourceLabel: String = "口令") : Overlay(a) {
+class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sourceLabel: String = s(R.string.tab_code)) : Overlay(a) {
     override val root = FrameLayout(a).apply { background = WarmCanvasDrawable(); clipChildren = false }
     private val apps: List<AppInfo> = j.optJSONArray("apps").apps()
     private val type = j.optString("type")
@@ -68,20 +70,20 @@ class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sour
     private val listener = { refresh() }
 
     init {
-        root.place(a.label("‹  返回$sourceLabel", 20, Ui.TER), Ui.MX, 74)
+        root.place(a.label(s(R.string.result_back, sourceLabel), 20, Ui.TER), Ui.MX, 74)
 
         val hero = a.vbox().apply { clipChildren = false; clipToPadding = false }
         val singleApp = apps.singleOrNull()
-        val kind = when (type) { "collection" -> "合集"; "temp" -> "临时口令"; else -> "口令" }
+        val kind = when (type) { "collection" -> s(R.string.result_kind_collection); "temp" -> s(R.string.result_kind_temp); else -> s(R.string.result_kind_code) }
         hero.addView(a.label("$kind  $codeStr", 22, Ui.TER, W.MED, 0.08f).tnum())
         hero.addView(a.label(j.optString("name"), 76, Ui.INK, W.LIGHT, -0.01f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
             lp(u(1060), -2).apply { topMargin = u(14) })
 
         val total = apps.sumOf { it.size }
         val upgrade = if (singleApp != null && Pm.state(singleApp) == Installed.OLDER)
-            " · 当前 v${Pm.info(singleApp.pkg)?.versionName ?: "旧版"}，可升级" else ""
+            s(R.string.result_upgrade_available, Pm.info(singleApp.pkg)?.versionName ?: s(R.string.result_old_version)) else ""
         val sizeTxt = if (apps.isNotEmpty() && apps.all { it.size > 0 }) mb(total) else null
-        val meta = if (isCollection) listOfNotNull("${apps.size} 个应用", sizeTxt, "「${j.optString("creator")}」整理").joinToString(" · ")
+        val meta = if (isCollection) listOfNotNull(s(R.string.result_app_count, apps.size), sizeTxt, s(R.string.result_creator, j.optString("creator"))).joinToString(" · ")
         else singleApp?.let { listOfNotNull(it.versionName.takeIf { v -> v.isNotEmpty() }?.let { v -> "v$v" }, it.size.takeIf { z -> z > 0 }?.let { z -> mb(z) }, it.category, it.vendor.takeIf { v -> v.isNotEmpty() }).joinToString(" · ") + upgrade } ?: ""
         hero.addView(a.label(meta, 24, Ui.SUB).tnum(), lp().apply { topMargin = u(20) })
 
@@ -97,11 +99,11 @@ class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sour
         trust.addView(View(a).apply { background = Ui.oval(if (reviewed) Ui.GREEN else Ui.RED) }, lp(u(8), u(8)))
         val allOfficial = apps.isNotEmpty() && apps.all { it.official }
         trust.addView(a.label(when {
-            type == "temp" -> "临时口令，未经人工审核"
-            singleApp != null && singleApp.official -> "从${singleApp.origin}下载 · 已人工审核 · 安装前核对包名与签名"
-            allOfficial -> "全部从各开发者官方渠道下载 · 已人工审核 · 安装前核对包名与签名"
-            reviewed -> "已人工审核 · 安装前核对签名"
-            else -> "待审核 · 安装前核对完整性与签名"
+            type == "temp" -> s(R.string.result_trust_temp)
+            singleApp != null && singleApp.official -> s(R.string.result_trust_official_one, singleApp.origin)
+            allOfficial -> s(R.string.result_trust_official_all)
+            reviewed -> s(R.string.result_trust_reviewed)
+            else -> s(R.string.result_trust_pending)
         }, 20, Ui.SUB))
         // Permissions are only known once the package was read (library apps, or official ones after ingest).
         if (!isCollection && singleApp != null && (!singleApp.official || singleApp.versionCode > 0)) {
@@ -124,7 +126,7 @@ class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sour
         actions.addView(primary, lp(-2, u(76)))
 
         if (isCollection) {
-            val selT = a.label("自选安装", 24, Ui.SUB)
+            val selT = a.label(s(R.string.result_select_mode), 24, Ui.SUB)
             selectBtnText = selT
             actions.addView(a.hbox().apply {
                 setPadding(u(36), 0, u(36), 0); addView(selT)
@@ -144,7 +146,7 @@ class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sour
                         clipChildren = false
                         addView(cascade, lp(u(cascade.logicalWidth), u(cascade.logicalHeight)))
                         addView(
-                            a.label("共 ${apps.size} 个应用", 22, Ui.TER, W.MED).tnum(),
+                            a.label(s(R.string.result_total_apps, apps.size), 22, Ui.TER, W.MED).tnum(),
                             lp().apply { rightMargin = u(10) }
                         )
                     },
@@ -170,7 +172,7 @@ class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sour
         }
 
         val shelfHeader = a.hbox(16).apply {
-            addView(a.label(if (isCollection) "合集内容" else "详细信息", 22, Ui.TER, W.MED))
+            addView(a.label(if (isCollection) s(R.string.result_shelf_collection) else s(R.string.result_shelf_detail), 22, Ui.TER, W.MED))
             shelfSub = a.label("", 20, Ui.TER).tnum()
             addView(shelfSub)
         }
@@ -189,11 +191,11 @@ class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sour
         } else singleApp?.let { app ->
             val grid = a.hbox(96).apply { clipChildren = false; clipToPadding = false; setPadding(0, u(20), 0, u(24)) }
             val chips = listOf(
-                "版本" to app.versionName.ifEmpty { "官方最新版" },
-                "大小" to (if (app.size > 0) mb(app.size) else "以官方为准"),
-                "系统要求" to (if (app.minSdk > 1) "Android ${Pm.sdkName(app.minSdk)}+" else "安卓电视"),
-                "来源" to app.origin.removeSuffix("渠道"),
-                "口令" to (app.code ?: codeStr)
+                s(R.string.result_chip_version) to app.versionName.ifEmpty { s(R.string.result_chip_latest) },
+                s(R.string.result_chip_size) to (if (app.size > 0) mb(app.size) else s(R.string.result_chip_size_official)),
+                s(R.string.result_chip_os) to (if (app.minSdk > 1) "Android ${Pm.sdkName(app.minSdk)}+" else s(R.string.result_chip_android_tv)),
+                s(R.string.result_chip_source) to app.origin.removeSuffix("渠道"),
+                s(R.string.result_chip_code) to (app.code ?: codeStr)
             )
             for ((k, v) in chips) grid.addView(a.vbox(10).apply {
                 addView(a.label(v, 34, Ui.INK).tnum())
@@ -227,7 +229,7 @@ class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sour
             todo().forEach { selectedPkgs += it.pkg }
             refresh()
             cards.firstOrNull()?.second?.requestFocus()
-            a.toast("自选模式：按 OK 勾选或取消应用，选好后按上方按钮安装")
+            a.toast(s(R.string.result_select_toast))
         } else {
             selectedPkgs.clear()
             refresh()
@@ -238,7 +240,7 @@ class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sour
         val icon = ImageView(a).apply { roundClip(); scaleType = ImageView.ScaleType.FIT_CENTER; background = Ui.round(Ui.ICON_BG, 22) }
         icons += app to icon
         val name = a.label(app.name, 24, Ui.INK, W.MED).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        val size = a.label(if (app.size > 0) "v${app.versionName} · ${mb(app.size)}" else "口令 ${app.code ?: ""} · ${app.vendor.ifEmpty { app.category }}", 18, Ui.TER).tnum()
+        val size = a.label(if (app.size > 0) "v${app.versionName} · ${mb(app.size)}" else s(R.string.result_card_code_vendor, app.code ?: "", app.vendor.ifEmpty { app.category }), 18, Ui.TER).tnum()
         val chip = a.label("", 19, Ui.SUB, W.MED)
         val c = a.vbox().apply {
             setPadding(u(24), u(24), u(24), u(22)); clipChildren = false
@@ -248,7 +250,7 @@ class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sour
             addView(View(a), lp(1, 0, 1f))
             addView(chip, lp(-2, -2))
             look(Looks.card(28, 1.05f) { f ->
-                if (f) shelfSub.text = "$index / $total" + if (selectMode) " · OK 切换勾选" else " · OK 单独安装或打开"
+                if (f) shelfSub.text = "$index / $total" + if (selectMode) s(R.string.result_shelf_hint_select) else s(R.string.result_shelf_hint_install)
                 else shelfSub.text = ""
             })
             setOnClickListener { cardAction(app) }
@@ -259,17 +261,17 @@ class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sour
 
     private fun stateOf(app: AppInfo): Triple<String, Int, Int> {
         if (selectMode) {
-            Pm.compatible(app)?.let { return Triple("不兼容", Ui.RED_SOFT, Ui.RED) }
+            Pm.compatible(app)?.let { return Triple(s(R.string.result_state_incompatible), Ui.RED_SOFT, Ui.RED) }
             val picked = app.pkg in selectedPkgs
-            return if (picked) Triple("☑ 已选中", Ui.BEE, Ui.INK) else Triple("☐ 未选择", Ui.FILL, Ui.SUB)
+            return if (picked) Triple(s(R.string.result_state_checked), Ui.BEE, Ui.INK) else Triple(s(R.string.result_state_unchecked), Ui.FILL, Ui.SUB)
         }
         val t = InstallManager.active().lastOrNull { it.pkg == app.pkg }
-        if (t != null && !t.finished) return Triple(if (t.stage == Stage.QUEUED) "排队中" else "${t.stage.label} ${(t.progress * 100).toInt()}%", Ui.BEE_SOFT, Ui.INK)
-        Pm.compatible(app)?.let { return Triple("不兼容", Ui.RED_SOFT, Ui.RED) }
+        if (t != null && !t.finished) return Triple(if (t.stage == Stage.QUEUED) s(R.string.install_queue_waiting) else "${t.stage.label} ${(t.progress * 100).toInt()}%", Ui.BEE_SOFT, Ui.INK)
+        Pm.compatible(app)?.let { return Triple(s(R.string.result_state_incompatible), Ui.RED_SOFT, Ui.RED) }
         return when (Pm.state(app)) {
-            Installed.SAME, Installed.NEWER -> Triple("✓ 已安装", Ui.GREEN_SOFT, Ui.GREEN)
-            Installed.OLDER -> Triple("↻ 可更新", Ui.BEE, Ui.INK)
-            Installed.NONE -> Triple("待安装", Ui.FILL, Ui.SUB)
+            Installed.SAME, Installed.NEWER -> Triple(s(R.string.result_state_installed), Ui.GREEN_SOFT, Ui.GREEN)
+            Installed.OLDER -> Triple(s(R.string.result_state_updatable), Ui.BEE, Ui.INK)
+            Installed.NONE -> Triple(s(R.string.result_state_pending), Ui.FILL, Ui.SUB)
         }
     }
 
@@ -286,53 +288,53 @@ class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sour
             val col = if (fg == Ui.INK) Ui.BEE_DEEP else fg
             chip.tint(col)
         }
-        selectBtnText?.text = if (selectMode) "退出自选" else "自选安装"
+        selectBtnText?.text = if (selectMode) s(R.string.result_exit_select) else s(R.string.result_select_mode)
 
         val todo = todo()
         val updates = todo.count { Pm.state(it) == Installed.OLDER }
         val single = apps.singleOrNull()
         when {
             single != null && Pm.state(single).let { it == Installed.SAME || it == Installed.NEWER } -> {
-                primaryIcon.text = ""; primaryText.text = "打开"; primarySub.text = ""
+                primaryIcon.text = ""; primaryText.text = s(R.string.result_action_open); primarySub.text = ""
             }
             single != null && Pm.compatible(single) != null -> {
-                primaryIcon.text = "!"; primaryText.text = "无法安装"; primarySub.text = Pm.compatible(single)
+                primaryIcon.text = "!"; primaryText.text = s(R.string.result_action_cant_install); primarySub.text = Pm.compatible(single)
             }
             single != null -> {
                 primaryIcon.text = if (updates > 0) "↻" else "↓"
-                primaryText.text = if (updates > 0) "更新" else "安装"
+                primaryText.text = if (updates > 0) s(R.string.result_action_update) else s(R.string.result_action_install)
                 primarySub.text = if (single.size > 0) mb(single.size) else ""
             }
             selectMode -> {
                 val chosen = apps.filter { it.pkg in selectedPkgs && Pm.compatible(it) == null }
                 primaryIcon.text = "↓"
-                primaryText.text = if (chosen.isEmpty()) "请先勾选应用" else "安装已选 ${chosen.size} 个"
+                primaryText.text = if (chosen.isEmpty()) s(R.string.result_action_pick_first) else s(R.string.result_action_install_selected, chosen.size)
                 primarySub.text = if (chosen.isEmpty() || chosen.any { it.size <= 0 }) "" else mb(chosen.sumOf { it.size })
             }
             todo.isEmpty() -> {
-                primaryIcon.text = ""; primaryText.text = "全部已安装"; primarySub.text = ""
+                primaryIcon.text = ""; primaryText.text = s(R.string.result_action_all_installed); primarySub.text = ""
             }
             else -> {
-                primaryIcon.text = "↓"; primaryText.text = "全部安装"
-                primarySub.text = "${todo.size} 个"
+                primaryIcon.text = "↓"; primaryText.text = s(R.string.result_action_install_all)
+                primarySub.text = s(R.string.result_count_unit, todo.size)
             }
         }
     }
 
-    private fun source() = if (isCollection) "来自合集 $codeStr" else "口令 $codeStr"
+    private fun source() = if (isCollection) s(R.string.result_source_collection, codeStr) else s(R.string.result_source_code, codeStr)
 
     private fun primaryAction() {
         val single = apps.singleOrNull()
         if (single != null) { cardAction(single); return }
         if (selectMode) {
             val chosen = apps.filter { it.pkg in selectedPkgs && Pm.compatible(it) == null }
-            if (chosen.isEmpty()) { a.toast("请先在下方勾选要安装的应用"); return }
+            if (chosen.isEmpty()) { a.toast(s(R.string.result_toast_pick_first)); return }
             selectMode = false
             a.install(chosen.map { Task(it, null, it.name, source(), code = codeStr) })
             return
         }
         val todo = todo()
-        if (todo.isEmpty()) { a.toast("合集里的应用都已经装好了"); return }
+        if (todo.isEmpty()) { a.toast(s(R.string.result_toast_all_installed)); return }
         a.install(todo.map { Task(it, null, it.name, source(), code = codeStr) })
     }
 
@@ -353,8 +355,8 @@ class ResultOverlay(a: MainActivity, private val j: JSONObject, private val sour
         fun launch(a: MainActivity, pkg: String, name: String) {
             val pm = a.packageManager
             val i: Intent? = (if (android.os.Build.VERSION.SDK_INT >= 21) pm.getLeanbackLaunchIntentForPackage(pkg) else null) ?: pm.getLaunchIntentForPackage(pkg)
-            if (i == null) { a.toast("$name 没有可以打开的界面"); return }
-            try { a.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { a.toast("打不开 $name") }
+            if (i == null) { a.toast(s(R.string.result_toast_no_launcher, name)); return }
+            try { a.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { a.toast(s(R.string.result_toast_cant_open, name)) }
         }
     }
 }
